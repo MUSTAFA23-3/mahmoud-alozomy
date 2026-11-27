@@ -1,0 +1,3927 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>نظام إدارة الحضور والمدفوعات</title>
+  <!-- مكتبات مسح وتوليد رموز QR عبر CDN مع حماية برمجية كاملة عند العمل دون إنترنت -->
+  <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+  <style>
+    /* ==========================================================================
+       متغيرات التصميم: نظام "الدفتر التعليمي" (الوضع النهاري والوضع الليلي)
+       ========================================================================== */
+    :root {
+      --bg-app: #F4F6F9;
+      --bg-surface: #FFFFFF;
+      --bg-subtle: #EBF0F6;
+      --bg-input: #FFFFFF;
+      --border: #DCE3EC;
+      --border-strong: #B8C4D4;
+      --text-primary: #0F2239;
+      --text-secondary: #4B5F77;
+      --brand: #0D6E65;
+      --brand-hover: #09564F;
+      --brand-soft: #E6F4F2;
+      --brand-text: #0D6E65;
+      --ok: #15803D;
+      --ok-bg: #DCFCE7;
+      --warn: #B45309;
+      --warn-bg: #FEF3C7;
+      --danger: #B91C1C;
+      --danger-bg: #FEE2E2;
+      --info: #1D4ED8;
+      --info-bg: #DBEAFE;
+      --radius-sm: 6px;
+      --radius-md: 10px;
+      --radius-lg: 14px;
+      --font-sans: 'Tajawal', 'Cairo', 'Segoe UI', 'Tahoma', 'Noto Sans Arabic', Arial, sans-serif;
+    }
+
+    html[data-theme="dark"] {
+      --bg-app: #0F1722;
+      --bg-surface: #172231;
+      --bg-subtle: #1E2C3E;
+      --bg-input: #111A26;
+      --border: #26364A;
+      --border-strong: #374D68;
+      --text-primary: #EDF2F7;
+      --text-secondary: #99AEC7;
+      --brand: #149A8E;
+      --brand-hover: #108076;
+      --brand-soft: rgba(20, 154, 142, 0.16);
+      --brand-text: #2DD4BF;
+      --ok: #22C55E;
+      --ok-bg: rgba(34, 197, 94, 0.16);
+      --warn: #F59E0B;
+      --warn-bg: rgba(245, 158, 11, 0.16);
+      --danger: #F87171;
+      --danger-bg: rgba(248, 113, 113, 0.16);
+      --info: #60A5FA;
+      --info-bg: rgba(59, 130, 246, 0.16);
+    }
+
+    /* ==========================================================================
+       إعادة الضبط والأساسيات (دعم RTL كامل ومنع التمرير الأفقي على الجوال)
+       ========================================================================== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-app);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.55;
+      overflow-x: hidden;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    .num {
+      font-variant-numeric: tabular-nums;
+      direction: ltr;
+      unicode-bidi: isolate;
+      display: inline-block;
+    }
+
+    button, input, select, textarea {
+      font-family: inherit;
+      font-size: inherit;
+      color: inherit;
+    }
+
+    /* ==========================================================================
+       الهيكل الرئيسي (رأس ثابت + شريط جانبي للحاسوب + شريط سفلي للجوال)
+       ========================================================================== */
+    .app-header {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 14px;
+      background: var(--bg-surface);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .header-brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      background: var(--brand);
+      color: #FFFFFF;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+
+    .header-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .app-shell {
+      display: flex;
+      min-height: calc(100vh - 55px);
+    }
+
+    .side-nav {
+      display: none;
+      width: 224px;
+      flex-shrink: 0;
+      background: var(--bg-surface);
+      border-left: 1px solid var(--border);
+      padding: 14px 10px;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .side-nav .nav-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid transparent;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      color: var(--text-secondary);
+      text-align: right;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 44px;
+    }
+
+    .side-nav .nav-item:hover {
+      background: var(--bg-subtle);
+      color: var(--text-primary);
+    }
+
+    .side-nav .nav-item.active {
+      background: var(--brand-soft);
+      color: var(--brand-text);
+      border-color: var(--brand);
+    }
+
+    .main-content {
+      flex: 1;
+      min-width: 0;
+      padding: 14px 14px 86px;
+      max-width: 1120px;
+      margin: 0 auto;
+      width: 100%;
+    }
+
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      background: var(--bg-surface);
+      border-top: 1px solid var(--border);
+      padding: 4px 2px;
+    }
+
+    .bottom-nav .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 6px 2px;
+      min-height: 48px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .bottom-nav .nav-item.active {
+      color: var(--brand-text);
+    }
+
+    @media (min-width: 900px) {
+      .side-nav {
+        display: flex;
+      }
+      .bottom-nav {
+        display: none;
+      }
+      .main-content {
+        padding: 20px 24px 36px;
+      }
+    }
+
+    /* ==========================================================================
+       المكونات العامة: البطاقات، الأزرار، الشارات، الحقول، الجداول
+       ========================================================================== */
+    .screen {
+      display: none;
+    }
+    .screen.active {
+      display: block;
+    }
+
+    .page-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .page-head h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    .panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .panel-title {
+      margin: 0 0 10px;
+      font-size: 16px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    @media (min-width: 720px) {
+      .kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 12px;
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-bottom: 4px;
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .kpi-card.warn { border-color: var(--warn); }
+    .kpi-card.danger { border-color: var(--danger); }
+    .kpi-card.ok { border-color: var(--ok); }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 44px;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--bg-subtle);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      min-height: 36px;
+      padding: 5px 10px;
+      font-size: 13px;
+    }
+
+    .btn-primary {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--brand-hover);
+      border-color: var(--brand-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .btn-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+
+    .btn-wa {
+      background: var(--ok-bg);
+      border-color: var(--ok);
+      color: var(--ok);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+
+    .badge-ok { background: var(--ok-bg); color: var(--ok); border-color: var(--ok); }
+    .badge-warn { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+    .badge-danger { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+    .badge-info { background: var(--info-bg); color: var(--info); border-color: var(--info); }
+    .badge-neutral { background: var(--bg-subtle); color: var(--text-secondary); border-color: var(--border); }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    @media (min-width: 640px) {
+      .form-grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .form-grid-3 {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .input, .select, .textarea {
+      width: 100%;
+      min-height: 44px;
+      padding: 8px 11px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-input);
+      color: var(--text-primary);
+    }
+
+    .textarea {
+      min-height: 80px;
+      resize: vertical;
+    }
+
+    .input:focus, .select:focus, .textarea:focus {
+      outline: 2px solid var(--brand);
+      outline-offset: 1px;
+    }
+
+    .input[readonly], .input:disabled {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+    }
+
+    .row-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .list-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .list-item {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg-app);
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: right;
+      vertical-align: middle;
+    }
+
+    th {
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 700;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 20px 12px;
+      color: var(--text-secondary);
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+    }
+
+    /* ==========================================================================
+       شاشة الحضور: ألسنة المسح + قارئ الكاميرا + بطاقة التأكيد الفورية
+       ========================================================================== */
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
+
+    .tab-btn {
+      flex: 1;
+      min-width: 96px;
+      min-height: 44px;
+      padding: 8px 12px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: var(--brand);
+      border-color: var(--brand);
+      color: #FFFFFF;
+    }
+
+    .qr-reader-box {
+      width: 100%;
+      max-width: 420px;
+      min-height: 180px;
+      margin: 10px auto;
+      border: 2px dashed var(--border-strong);
+      border-radius: var(--radius-md);
+      background: var(--bg-app);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .banner {
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .banner-warn {
+      background: var(--warn-bg);
+      border-color: var(--warn);
+      color: var(--warn);
+    }
+
+    .banner-danger {
+      background: var(--danger-bg);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .banner-info {
+      background: var(--info-bg);
+      border-color: var(--info);
+      color: var(--info);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* طبقة التأكيد الفورية بعد المسح (~2.5 ثانية) */
+    .scan-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: rgba(15, 23, 34, 0.56);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .scan-overlay-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-surface);
+      border: 3px solid var(--ok);
+      border-radius: var(--radius-lg);
+      padding: 18px;
+    }
+
+    .scan-overlay-card.state-accept { border-color: var(--ok); }
+    .scan-overlay-card.state-low_balance { border-color: var(--warn); }
+    .scan-overlay-card.state-reject { border-color: var(--danger); }
+    .scan-overlay-card.state-queued { border-color: var(--info); }
+
+    /* النوافذ المنبثقة وإشعارات Toast */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background: rgba(15, 23, 34, 0.62);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+    }
+
+    .modal-dialog {
+      width: 100%;
+      max-width: 540px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-md);
+      padding: 16px;
+    }
+
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .modal-head h3 {
+      margin: 0;
+      font-size: 17px;
+    }
+
+    .toast-container {
+      position: fixed;
+      top: 64px;
+      left: 14px;
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-width: 340px;
+    }
+
+    .toast {
+      padding: 10px 14px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-surface);
+      font-weight: 600;
+      font-size: 14px;
+    }
+    .toast-ok { border-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+    .toast-warn { border-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
+    .toast-danger { border-color: var(--danger); background: var(--danger-bg); color: var(--danger); }
+
+    /* ==========================================================================
+       ملف الطالب + بطاقات QR للطباعة (A4)
+       ========================================================================== */
+    .qr-svg-wrap svg {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      background: #FFFFFF;
+      padding: 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .qr-cards-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+    }
+
+    @media (min-width: 640px) {
+      .qr-cards-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    .qr-card {
+      background: #FFFFFF;
+      color: #0F2239;
+      border: 1.5px solid #0F2239;
+      border-radius: 10px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 6px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .qr-card-center {
+      font-size: 12px;
+      font-weight: 700;
+      color: #0D6E65;
+    }
+
+    .qr-card-name {
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .qr-card-meta {
+      font-size: 13px;
+      color: #4B5F77;
+    }
+
+    .switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      min-height: 44px;
+    }
+
+    .switch-row input[type="checkbox"] {
+      width: 20px;
+      height: 20px;
+      accent-color: var(--brand);
+    }
+
+    /* ==========================================================================
+       قواعد الطباعة لبطاقات QR بمقاس A4 (إخفاء القوائم وإجبار خلفية فاتحة)
+       ========================================================================== */
+    @page {
+      size: A4 portrait;
+      margin: 10mm;
+    }
+
+    @media print {
+      html, body, html[data-theme="dark"] {
+        background: #FFFFFF !important;
+        color: #000000 !important;
+      }
+      .no-print,
+      .app-header,
+      .side-nav,
+      .bottom-nav,
+      .scan-overlay,
+      .modal-backdrop,
+      .toast-container {
+        display: none !important;
+      }
+      .app-shell {
+        display: block !important;
+      }
+      .main-content {
+        padding: 0 !important;
+        max-width: none !important;
+      }
+      .screen {
+        display: none !important;
+      }
+      #screen-qr-cards {
+        display: block !important;
+      }
+      .qr-cards-grid {
+        grid-template-columns: repeat(2, 1fr) !important;
+        gap: 8mm !important;
+      }
+      .qr-card {
+        border: 1.5px solid #000000 !important;
+        background: #FFFFFF !important;
+        color: #000000 !important;
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- الشريط العلوي الثابت -->
+  <header class="app-header no-print">
+    <div class="header-brand">
+      <div class="brand-mark" aria-hidden="true">ح</div>
+      <h1 id="header-center-name" class="header-title">نظام متابعة الحضور</h1>
+    </div>
+    <div class="header-actions">
+      <span id="net-status-pill" class="badge badge-ok">متصل</span>
+      <button id="offline-queue-btn" type="button" class="btn btn-sm hidden" title="طابور المزامنة دون اتصال">
+        مزامنة (<span id="offline-queue-count" class="num">0</span>)
+      </button>
+      <button id="theme-toggle-btn" type="button" class="btn btn-sm" aria-label="تبديل المظهر">الوضع الليلي</button>
+    </div>
+  </header>
+
+  <div class="app-shell">
+    <!-- القائمة الجانبية للحاسوب (RTL على اليمين) -->
+    <nav class="side-nav no-print" aria-label="القائمة الرئيسية">
+      <button type="button" class="nav-item active" data-screen="home">الرئيسية</button>
+      <button type="button" class="nav-item" data-screen="attendance">تسجيل الحضور</button>
+      <button type="button" class="nav-item" data-screen="students">الطلاب والبحث</button>
+      <button type="button" class="nav-item" data-screen="payments">المدفوعات</button>
+      <button type="button" class="nav-item" data-screen="reports">التقارير والنسخ</button>
+      <button type="button" class="nav-item" data-screen="settings">الإعدادات</button>
+    </nav>
+
+    <!-- منطقة المحتوى الرئيسية -->
+    <main class="main-content">
+      <!-- شريط تنبيه إعداد الاتصال في الوضع المستقل -->
+      <div id="setup-banner" class="banner banner-warn no-print hidden">
+        <span>يرجى إدخال رابط مشروع Supabase ومفتاح Anon ومفتاح API السري من صفحة الإعدادات لبدء المزامنة.</span>
+        <button id="btn-go-settings" type="button" class="btn btn-sm btn-primary">إعداد الاتصال</button>
+      </div>
+
+      <!-- ================================================================
+           1. الشاشة الرئيسية (Home)
+           ================================================================ -->
+      <section id="screen-home" class="screen active" aria-labelledby="title-home">
+        <div class="page-head">
+          <h2 id="title-home">لوحة المتابعة</h2>
+          <div class="row-actions">
+            <button id="btn-refresh-home" type="button" class="btn btn-sm">تحديث البيانات</button>
+            <button id="btn-quick-attendance" type="button" class="btn btn-sm btn-primary">بدء تسجيل الحضور</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="kpi-card">
+            <div class="kpi-label">الطلاب النشطون</div>
+            <div id="kpi-active-students" class="kpi-value num">0</div>
+          </div>
+          <div class="kpi-card ok">
+            <div class="kpi-label">الحصص المفتوحة</div>
+            <div id="kpi-open-sessions" class="kpi-value num">0</div>
+          </div>
+          <div class="kpi-card warn">
+            <div class="kpi-label">انخفاض رصيد الحصص</div>
+            <div id="kpi-low-balance" class="kpi-value num">0</div>
+          </div>
+          <div class="kpi-card danger">
+            <div class="kpi-label">طلاب عليهم مديونية</div>
+            <div id="kpi-debt-count" class="kpi-value num">0</div>
+            <div id="kpi-total-debt" class="kpi-label num">0</div>
+          </div>
+        </div>
+
+        <!-- بطاقة طابور عدم الاتصال -->
+        <div id="home-offline-card" class="panel hidden">
+          <div class="panel-title">
+            <span>عمليات بانتظار المزامنة (أوفلاين)</span>
+            <button id="home-sync-btn" type="button" class="btn btn-sm btn-primary">مزامنة الآن</button>
+          </div>
+          <div id="home-offline-list" class="list-stack"></div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="panel">
+            <h3 class="panel-title">الحصص المفتوحة الآن</h3>
+            <div id="home-open-sessions" class="list-stack"></div>
+          </div>
+          <div class="panel">
+            <h3 class="panel-title">تنبيهات انخفاض الرصيد</h3>
+            <div id="home-low-balance-list" class="list-stack"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">تنبيهات المديونية المالية</h3>
+          <div id="home-debt-list" class="list-stack"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           2. شاشة تسجيل الحضور (Attendance)
+           ================================================================ -->
+      <section id="screen-attendance" class="screen" aria-labelledby="title-attendance">
+        <div class="page-head">
+          <h2 id="title-attendance">تسجيل الحضور</h2>
+          <div class="row-actions">
+            <button id="btn-new-session" type="button" class="btn btn-sm btn-primary">حصة جديدة</button>
+          </div>
+        </div>
+
+        <!-- اختيار المجموعة والحصة -->
+        <div class="panel">
+          <div class="form-grid form-grid-3">
+            <div class="field">
+              <label for="att-group-select">المجموعة</label>
+              <select id="att-group-select" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="att-session-select">الحصة</label>
+              <select id="att-session-select" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="att-scan-status">الحالة عند المسح</label>
+              <select id="att-scan-status" class="select">
+                <option value="present">حاضر (خصم)</option>
+                <option value="late">متأخر (خصم)</option>
+                <option value="absent">غائب</option>
+                <option value="excused">غياب بعذر</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="att-session-controls" class="row-actions hidden" style="margin-top: 12px;">
+            <span id="att-session-status-badge" class="badge badge-ok">مفتوحة</span>
+            <button id="btn-bulk-absent" type="button" class="btn btn-sm btn-warn">تسجيل غياب باقي المجموعة</button>
+            <button id="btn-close-session" type="button" class="btn btn-sm">إغلاق الحصة</button>
+            <button id="btn-cancel-session" type="button" class="btn btn-sm btn-danger">إلغاء الحصة</button>
+          </div>
+          <div id="att-closed-banner" class="banner banner-warn hidden" style="margin-top: 10px;">
+            <span id="att-closed-msg">هذه الحصة مغلقة ولا تقبل تسجيلاً جديداً.</span>
+          </div>
+        </div>
+
+        <!-- أوضاع المسح الثلاثة: كاميرا / USB / يدوي -->
+        <div class="panel">
+          <div id="scan-mode-tabs" class="tabs" role="tablist">
+            <button type="button" class="tab-btn active" data-scan-mode="camera" role="tab">كاميرا QR</button>
+            <button type="button" class="tab-btn" data-scan-mode="usb" role="tab">سكانر USB</button>
+            <button type="button" class="tab-btn" data-scan-mode="manual" role="tab">إدخال يدوي</button>
+          </div>
+
+          <!-- وضع الكاميرا -->
+          <div id="scan-panel-camera">
+            <div class="row-actions" style="justify-content: center;">
+              <button id="btn-toggle-camera" type="button" class="btn btn-primary">تشغيل الكاميرا</button>
+              <label class="btn" for="qr-file-input" id="qr-file-btn">مسح صورة QR</label>
+              <input id="qr-file-input" type="file" accept="image/*" capture="environment" class="hidden">
+              <span id="camera-cooldown-badge" class="badge badge-neutral hidden">تهدئة 3 ثوانٍ...</span>
+            </div>
+            <div id="camera-iframe-notice" class="banner banner-info hidden" style="margin-top: 10px;">
+              <span>الكاميرا المباشرة محجوبة داخل هذا الإطار أو غير متاحة. يمكنك استخدام زر "مسح صورة QR" أو وضع USB / اليدوي.</span>
+            </div>
+            <div id="qr-reader" class="qr-reader-box">
+              <span style="color: var(--text-secondary);">اضغط "تشغيل الكاميرا" لبدء مسح بطاقات الطلاب</span>
+            </div>
+          </div>
+
+          <!-- وضع سكانر USB -->
+          <div id="scan-panel-usb" class="hidden">
+            <div class="field">
+              <label for="usb-scanner-input">امسح رمز QR بسكانر USB أو اكتب رقم الطالب واضغط Enter</label>
+              <input id="usb-scanner-input" type="text" class="input" dir="ltr" autocomplete="off" placeholder="QR Token أو رقم الطالب + Enter">
+            </div>
+          </div>
+
+          <!-- وضع الإدخال اليدوي -->
+          <div id="scan-panel-manual" class="hidden">
+            <div class="form-grid form-grid-2">
+              <div class="field">
+                <label for="manual-student-input">رقم الطالب أو الرمز أو اختر من القائمة</label>
+                <input id="manual-student-input" type="text" class="input" placeholder="مثال: 1001 أو رمز QR">
+              </div>
+              <div class="field">
+                <label for="manual-student-select">اختيار مباشر من طلاب المجموعة</label>
+                <select id="manual-student-select" class="select"></select>
+              </div>
+            </div>
+            <div class="row-actions" style="margin-top: 10px;">
+              <button id="btn-manual-record" type="button" class="btn btn-primary">تسجيل الحضور الآن</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- كشف الحضور الحي للحصة -->
+        <div class="panel">
+          <div class="panel-title">
+            <span>كشف طلاب الحصة</span>
+            <span id="att-roster-count" class="badge badge-neutral num">0</span>
+          </div>
+          <div id="att-roster-list" class="list-stack"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           3. شاشة الطلاب والبحث (Students & Search)
+           ================================================================ -->
+      <section id="screen-students" class="screen" aria-labelledby="title-students">
+        <div class="page-head">
+          <h2 id="title-students">الطلاب والبحث</h2>
+          <div class="row-actions">
+            <button id="btn-open-qr-cards" type="button" class="btn btn-sm">بطاقات QR للطباعة</button>
+            <button id="btn-manage-groups" type="button" class="btn btn-sm">إدارة المجموعات</button>
+            <button id="btn-add-student" type="button" class="btn btn-sm btn-primary">إضافة طالب</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="form-grid form-grid-3">
+            <div class="field">
+              <label for="students-search-input">بحث بالاسم أو الرقم أو الهاتف</label>
+              <input id="students-search-input" type="search" class="input" placeholder="ابحث باسم الطالب أو رقمه...">
+            </div>
+            <div class="field">
+              <label for="students-filter-group">تصفية بالمجموعة</label>
+              <select id="students-filter-group" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="students-filter-balance">تصفية الرصيد والحالة</label>
+              <select id="students-filter-balance" class="select">
+                <option value="all">كل الطلاب</option>
+                <option value="low_balance">رصيد حصص منخفض</option>
+                <option value="debt">عليهم مديونية</option>
+                <option value="active">نشط فقط</option>
+                <option value="inactive">غير نشط / موقوف</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="students-list" class="list-stack"></div>
+      </section>
+
+      <!-- ================================================================
+           4. شاشة ملف الطالب (Student Profile)
+           ================================================================ -->
+      <section id="screen-profile" class="screen" aria-labelledby="profile-student-name">
+        <div class="page-head">
+          <div class="row-actions">
+            <button id="btn-profile-back" type="button" class="btn btn-sm">العودة للطلاب</button>
+            <h2 id="profile-student-name">ملف الطالب</h2>
+            <span id="profile-student-status" class="badge badge-ok">نشط</span>
+          </div>
+          <div class="row-actions">
+            <button id="btn-profile-edit" type="button" class="btn btn-sm">تعديل البيانات</button>
+            <button id="btn-profile-print-qr" type="button" class="btn btn-sm">طباعة بطاقة QR</button>
+          </div>
+        </div>
+
+        <div class="form-grid form-grid-2">
+          <div class="panel">
+            <h3 class="panel-title">البيانات والأرصدة</h3>
+            <div id="profile-details-body" class="list-stack"></div>
+            <div class="row-actions" style="margin-top: 12px;">
+              <button id="btn-profile-pay" type="button" class="btn btn-sm btn-primary">تسجيل دفعة / سداد</button>
+              <button id="btn-profile-groups" type="button" class="btn btn-sm">تعديل المجموعات</button>
+            </div>
+            <div class="row-actions" style="margin-top: 10px;">
+              <a id="wa-low-balance" class="btn btn-sm btn-wa" target="_blank" rel="noopener">واتساب: انخفاض رصيد</a>
+              <a id="wa-debt" class="btn btn-sm btn-wa" target="_blank" rel="noopener">واتساب: تذكير مديونية</a>
+              <a id="wa-absence" class="btn btn-sm btn-wa" target="_blank" rel="noopener">واتساب: تنبيه غياب</a>
+            </div>
+          </div>
+
+          <div class="panel" style="text-align: center;">
+            <h3 class="panel-title">رمز QR الخاص بالطالب</h3>
+            <div id="profile-qr-svg" class="qr-svg-wrap" style="display: flex; justify-content: center; margin: 8px 0;"></div>
+            <div class="num" id="profile-qr-token-label" style="font-size: 12px; color: var(--text-secondary); margin-bottom: 10px;"></div>
+            <button id="btn-regen-qr" type="button" class="btn btn-sm btn-warn">إعادة توليد رمز QR</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="tabs" id="profile-timeline-tabs">
+            <button type="button" class="tab-btn active" data-prof-tab="attendance">سجل الحضور</button>
+            <button type="button" class="tab-btn" data-prof-tab="ledger">دفتر الحصص</button>
+            <button type="button" class="tab-btn" data-prof-tab="payments">سجل المدفوعات</button>
+          </div>
+          <div id="profile-timeline-body"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           5. شاشة المدفوعات (Payments)
+           ================================================================ -->
+      <section id="screen-payments" class="screen" aria-labelledby="title-payments">
+        <div class="page-head">
+          <h2 id="title-payments">المدفوعات والاشتراكات</h2>
+          <button id="btn-refresh-payments" type="button" class="btn btn-sm">تحديث السجل</button>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">تسجيل عملية مالية جديدة</h3>
+          <form id="payment-form" class="form-grid form-grid-2">
+            <div class="field">
+              <label for="pay-student-select">الطالب</label>
+              <select id="pay-student-select" class="select" required></select>
+            </div>
+            <div class="field">
+              <label for="pay-type">نوع العملية</label>
+              <select id="pay-type" class="select">
+                <option value="package">شراء باقة حصص (package)</option>
+                <option value="debt_settlement">سداد مديونية سابقة (debt_settlement)</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="pay-expected">المبلغ المستحق للباقة (<span class="currency-unit">ج.م</span>)</label>
+              <input id="pay-expected" type="number" min="0" step="0.01" class="input num" value="0" required>
+            </div>
+            <div class="field">
+              <label for="pay-amount">المبلغ المدفوع فعلياً (<span class="currency-unit">ج.م</span>)</label>
+              <input id="pay-amount" type="number" min="0" step="0.01" class="input num" value="0" required>
+            </div>
+            <div class="field">
+              <label for="pay-sessions">عدد الحصص المضافة</label>
+              <input id="pay-sessions" type="number" min="0" step="1" class="input num" value="0" required>
+            </div>
+            <div class="field">
+              <label for="pay-note">ملاحظات</label>
+              <input id="pay-note" type="text" class="input" placeholder="ملاحظة اختيارية...">
+            </div>
+            <div class="row-actions" style="grid-column: 1 / -1;">
+              <button type="submit" class="btn btn-primary">حفظ الدفعة</button>
+              <span id="pay-student-summary" class="badge badge-neutral"></span>
+            </div>
+          </form>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">أحدث المدفوعات</h3>
+          <div id="payments-list" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           6. شاشة التقارير والنسخ الاحتياطي (Reports & Backup)
+           ================================================================ -->
+      <section id="screen-reports" class="screen" aria-labelledby="title-reports">
+        <div class="page-head">
+          <h2 id="title-reports">التقارير والنسخ الاحتياطي</h2>
+          <div class="row-actions">
+            <button id="btn-export-att-csv" type="button" class="btn btn-sm">تصدير CSV الحضور</button>
+            <button id="btn-export-pay-csv" type="button" class="btn btn-sm">تصدير CSV المدفوعات</button>
+            <button id="btn-backup-export" type="button" class="btn btn-sm btn-primary">تحميل نسخة احتياطية JSON</button>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="form-grid form-grid-3">
+            <div class="field">
+              <label for="rep-from-date">من تاريخ</label>
+              <input id="rep-from-date" type="date" class="input num">
+            </div>
+            <div class="field">
+              <label for="rep-to-date">إلى تاريخ</label>
+              <input id="rep-to-date" type="date" class="input num">
+            </div>
+            <div class="field">
+              <label for="rep-group-select">المجموعة</label>
+              <select id="rep-group-select" class="select"></select>
+            </div>
+          </div>
+          <div class="row-actions" style="margin-top: 10px;">
+            <button id="btn-run-reports" type="button" class="btn btn-primary">تحديث التقرير</button>
+          </div>
+        </div>
+
+        <div id="reports-kpi-grid" class="kpi-grid"></div>
+
+        <div class="panel">
+          <div class="tabs" id="reports-subtabs">
+            <button type="button" class="tab-btn active" data-rep-tab="attendance">صفوف الحضور</button>
+            <button type="button" class="tab-btn" data-rep-tab="payments">صفوف المدفوعات</button>
+            <button type="button" class="tab-btn" data-rep-tab="ledger">دفتر الحصص</button>
+            <button type="button" class="tab-btn" data-rep-tab="log">سجل التدقيق (Log)</button>
+          </div>
+          <div id="reports-table-body" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           7. شاشة الإعدادات (Settings)
+           ================================================================ -->
+      <section id="screen-settings" class="screen" aria-labelledby="title-settings">
+        <div class="page-head">
+          <h2 id="title-settings">الإعدادات والاتصال</h2>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">المظهر والصوت</h3>
+          <div class="form-grid form-grid-2">
+            <label class="switch-row">
+              <span>تفعيل الوضع الليلي (Dark Mode)</span>
+              <input id="settings-theme-toggle" type="checkbox">
+            </label>
+            <label class="switch-row">
+              <span>تنبيهات الصوت والاهتزاز عند المسح</span>
+              <input id="settings-sound-toggle" type="checkbox" checked>
+            </label>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">ربط قاعدة بيانات Supabase</h3>
+          <div class="form-grid form-grid-2">
+            <div class="field" id="setting-api-url-wrap">
+              <label for="setting-api-url">رابط مشروع Supabase (Project URL)</label>
+              <input id="setting-api-url" type="url" class="input" dir="ltr" placeholder="https://xxxxxxxxxxxx.supabase.co">
+            </div>
+            <div class="field">
+              <label for="setting-anon-key">مفتاح Supabase العام (Anon / Publishable Key)</label>
+              <input id="setting-anon-key" type="password" class="input" dir="ltr" placeholder="eyJhbGciOi... أو sb_publishable_...">
+            </div>
+            <div class="field" style="grid-column: 1 / -1;">
+              <label for="setting-api-key">مفتاح API السري للتطبيق (الناتج من تشغيل ملف SQL)</label>
+              <input id="setting-api-key" type="password" class="input" dir="ltr" placeholder="TA_...">
+            </div>
+          </div>
+          <div class="row-actions" style="margin-top: 10px;">
+            <button id="btn-test-connection" type="button" class="btn btn-primary">حفظ واختبار الاتصال</button>
+            <span id="connection-test-status" class="badge badge-neutral hidden"></span>
+          </div>
+        </div>
+
+        <div class="panel">
+          <h3 class="panel-title">قواعد الخصم والتنبيهات</h3>
+          <form id="settings-rules-form" class="form-grid form-grid-2">
+            <label class="switch-row">
+              <span>خصم حصة عند الحضور (deduct_on_present)</span>
+              <input id="set-deduct-present" type="checkbox">
+            </label>
+            <label class="switch-row">
+              <span>خصم حصة عند التأخير (deduct_on_late)</span>
+              <input id="set-deduct-late" type="checkbox">
+            </label>
+            <label class="switch-row">
+              <span>خصم حصة عند الغياب (deduct_on_absent)</span>
+              <input id="set-deduct-absent" type="checkbox">
+            </label>
+            <label class="switch-row">
+              <span>خصم حصة عند الغياب بعذر (deduct_on_excused)</span>
+              <input id="set-deduct-excused" type="checkbox">
+            </label>
+            <label class="switch-row">
+              <span>السماح بالرصيد السالب (allow_negative_balance)</span>
+              <input id="set-allow-negative" type="checkbox">
+            </label>
+            <div class="field">
+              <label for="set-low-threshold">حد تنبيه انخفاض الرصيد</label>
+              <input id="set-low-threshold" type="number" min="0" step="1" class="input num" value="2">
+            </div>
+            <div class="field">
+              <label for="set-currency">العملة</label>
+              <input id="set-currency" type="text" class="input" value="ج.م">
+            </div>
+            <div class="field">
+              <label for="set-center-name">اسم المركز / المدرس</label>
+              <input id="set-center-name" type="text" class="input" value="نظام متابعة الحضور">
+            </div>
+            <div class="row-actions" style="grid-column: 1 / -1;">
+              <button type="submit" class="btn btn-primary">حفظ قواعد النظام</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- ================================================================
+           8. عرض بطاقات QR للطباعة (Integrated A4 Print View)
+           ================================================================ -->
+      <section id="screen-qr-cards" class="screen" aria-labelledby="title-qr-cards">
+        <div class="page-head no-print">
+          <div class="row-actions">
+            <button id="btn-qr-back" type="button" class="btn btn-sm">العودة</button>
+            <h2 id="title-qr-cards">بطاقات QR للطباعة (A4)</h2>
+          </div>
+          <div class="row-actions">
+            <button id="btn-print-qr-cards" type="button" class="btn btn-primary">طباعة البطاقات</button>
+          </div>
+        </div>
+
+        <div class="panel no-print">
+          <div class="form-grid form-grid-3">
+            <div class="field">
+              <label for="qr-filter-group">تصفية حسب المجموعة</label>
+              <select id="qr-filter-group" class="select"></select>
+            </div>
+            <div class="field">
+              <label for="qr-filter-student">بحث أو تحديد طالب معين</label>
+              <input id="qr-filter-student" type="search" class="input" placeholder="اسم الطالب أو رقمه...">
+            </div>
+            <div class="field" style="justify-content: flex-end;">
+              <div class="row-actions">
+                <button id="btn-qr-select-all" type="button" class="btn btn-sm">تحديد الكل</button>
+                <button id="btn-qr-clear-all" type="button" class="btn btn-sm">إلغاء التحديد</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div id="qr-cards-grid" class="qr-cards-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- شريط التنقل السفلي للجوال -->
+  <nav class="bottom-nav no-print" aria-label="التنقل السريع">
+    <button type="button" class="nav-item active" data-screen="home">الرئيسية</button>
+    <button type="button" class="nav-item" data-screen="attendance">الحضور</button>
+    <button type="button" class="nav-item" data-screen="students">الطلاب</button>
+    <button type="button" class="nav-item" data-screen="payments">المدفوعات</button>
+    <button type="button" class="nav-item" data-screen="reports">التقارير</button>
+    <button type="button" class="nav-item" data-screen="settings">الإعدادات</button>
+  </nav>
+
+  <!-- طبقة التأكيد الفورية بعد المسح -->
+  <div id="scan-overlay" class="scan-overlay no-print hidden" role="status" aria-live="polite">
+    <div id="scan-overlay-card" class="scan-overlay-card state-accept">
+      <div class="row-actions" style="justify-content: space-between; margin-bottom: 8px;">
+        <span id="scan-overlay-badge" class="badge badge-ok">تم تسجيل الحضور</span>
+        <button id="scan-overlay-close" type="button" class="btn btn-sm">إغلاق</button>
+      </div>
+      <h3 id="scan-overlay-name" style="margin: 4px 0;">-</h3>
+      <div id="scan-overlay-group" style="color: var(--text-secondary); margin-bottom: 10px;">-</div>
+      <div id="scan-overlay-balance" class="badge badge-ok" style="font-size: 14px; padding: 6px 12px;">-</div>
+      <div id="scan-overlay-msg" style="margin-top: 10px; font-weight: 600;"></div>
+    </div>
+  </div>
+
+  <!-- نافذة الحوار الموحدة (بديل غير حاجب عن alert/confirm/prompt) -->
+  <div id="app-modal" class="modal-backdrop no-print hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-dialog">
+      <div class="modal-head">
+        <h3 id="modal-title">عنوان</h3>
+        <button id="modal-close-btn" type="button" class="btn btn-sm">إغلاق</button>
+      </div>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- حاوية التنبيهات السريعة (Toast) -->
+  <div id="toast-container" class="toast-container no-print" aria-live="polite"></div>
+
+  <script>
+  (function () {
+    'use strict';
+
+    /* ==========================================================================
+       1. الثوابت ومفاتيح التخزين المحلي وحالة التطبيق المركزية
+       ========================================================================== */
+    const LS_KEYS = {
+      apiUrl: 'ta_supabase_url',
+      anonKey: 'ta_supabase_anon_key',
+      apiKey: 'ta_api_key',
+      theme: 'ta_theme',
+      sound: 'ta_sound_enabled',
+      queue: 'ta_offline_queue',
+      bootstrapCache: 'ta_bootstrap_cache',
+      lastGroupId: 'ta_last_group_id',
+      lastSessionId: 'ta_last_session_id'
+    };
+
+    const NON_RETRYABLE_CODES = new Set([
+      'UNAUTHORIZED', 'INVALID_INPUT', 'STUDENT_NOT_FOUND', 'STUDENT_INACTIVE',
+      'NOT_IN_GROUP', 'SESSION_NOT_OPEN', 'DUPLICATE_ATTENDANCE',
+      'INSUFFICIENT_BALANCE', 'ALREADY_REVERSED', 'NOT_FOUND'
+    ]);
+
+    const STATUS_LABELS = {
+      present: 'حاضر',
+      late: 'متأخر',
+      absent: 'غائب',
+      excused: 'بعذر',
+      active: 'نشط',
+      inactive: 'غير نشط',
+      suspended: 'موقوف',
+      open: 'مفتوحة',
+      closed: 'مغلقة',
+      cancelled: 'ملغاة',
+      archived: 'مؤرشفة'
+    };
+
+    const state = {
+      screen: 'home',
+      previousScreen: 'students',
+      apiUrl: localStorage.getItem(LS_KEYS.apiUrl) || '',
+      anonKey: localStorage.getItem(LS_KEYS.anonKey) || '',
+      apiKey: localStorage.getItem(LS_KEYS.apiKey) || '',
+      theme: localStorage.getItem(LS_KEYS.theme) || 'light',
+      soundEnabled: localStorage.getItem(LS_KEYS.sound) !== '0',
+      offlineQueue: loadJsonStorage(LS_KEYS.queue, []),
+      students: [],
+      groups: [],
+      members: [],
+      sessions: [],
+      settings: {
+        deduct_on_present: '1',
+        deduct_on_late: '1',
+        deduct_on_absent: '0',
+        deduct_on_excused: '0',
+        allow_negative_balance: '0',
+        low_balance_threshold: '2',
+        currency: 'ج.م',
+        center_name: 'نظام متابعة الحضور'
+      },
+      dashboard: null,
+      selectedGroupId: localStorage.getItem(LS_KEYS.lastGroupId) || '',
+      selectedSessionId: localStorage.getItem(LS_KEYS.lastSessionId) || '',
+      currentSessionDetails: null,
+      currentProfileId: '',
+      currentProfileTab: 'attendance',
+      currentProfileData: null,
+      reportsData: null,
+      currentReportTab: 'attendance',
+      paymentsList: [],
+      qrAllSelected: true,
+      qrSelectedIds: new Set(),
+      qrFilterStudentId: '',
+      scanMode: 'camera',
+      isSyncingQueue: false,
+      scanner: null,
+      scannerState: 'idle', // idle | starting | running | paused
+      scanCooldownUntil: 0,
+      isSubmittingScan: false,
+      resumeTimer: null,
+      overlayTimer: null,
+      audioCtx: null,
+      lastUsbCode: '',
+      lastUsbTime: 0,
+      initialViewParam: '',
+      initialGroupParam: ''
+    };
+
+    /* ==========================================================================
+       2. أدوات مساعدة آمنة (حماية XSS، UUID غير مشروط بالسياق الآمن، تطبيع عربي)
+       ========================================================================== */
+    function loadJsonStorage(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (_) {
+        return fallback;
+      }
+    }
+
+    function saveJsonStorage(key, val) {
+      try {
+        localStorage.setItem(key, JSON.stringify(val));
+      } catch (_) {}
+    }
+
+    function escapeHtml(str) {
+      return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    /** توليد معرف فريد op_id يعمل على HTTPS و file:// و HTTP العادي */
+    function generateOpId() {
+      try {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+          return crypto.randomUUID();
+        }
+      } catch (_) {}
+      try {
+        if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+          const buf = new Uint8Array(16);
+          crypto.getRandomValues(buf);
+          buf[6] = (buf[6] & 0x0f) | 0x40;
+          buf[8] = (buf[8] & 0x3f) | 0x80;
+          const hex = Array.from(buf, b => b.toString(16).padStart(2, '0')).join('');
+          return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+        }
+      } catch (_) {}
+      return 'op-' + Date.now() + '-' + Math.random().toString(36).slice(2, 11);
+    }
+
+    /** تطبيع النصوص العربية للبحث اللحظي الدقيق */
+    function normalizeArabic(str) {
+      const s = String(str == null ? '' : str);
+      const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
+      let converted = '';
+      for (let i = 0; i < s.length; i++) {
+        const ch = s.charAt(i);
+        const idx = arabicDigits.indexOf(ch);
+        converted += idx !== -1 ? String(idx) : ch;
+      }
+      return converted
+        .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+        .replace(/[أإآٱ]/g, 'ا')
+        .replace(/ة/g, 'ه')
+        .replace(/ى/g, 'ي')
+        .toLowerCase()
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    /** تنسيق رقم الهاتف المصري لروابط واتساب (01... -> 201...) */
+    function formatWhatsAppPhone(phone) {
+      let digits = String(phone || '').replace(/\D+/g, '');
+      if (!digits) return '';
+      if (digits.startsWith('00')) digits = digits.slice(2);
+      if (digits.startsWith('01') && digits.length === 11) {
+        digits = '2' + digits;
+      } else if (digits.startsWith('1') && digits.length === 10) {
+        digits = '20' + digits;
+      }
+      return digits;
+    }
+
+    function buildWhatsAppLink(phone, message) {
+      const intl = formatWhatsAppPhone(phone);
+      if (!intl) return '#';
+      return 'https://wa.me/' + intl + '?text=' + encodeURIComponent(message);
+    }
+
+    function todayDateStr() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function showToast(message, type) {
+      const container = document.getElementById('toast-container');
+      const el = document.createElement('div');
+      el.className = 'toast toast-' + (type || 'ok');
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        if (el.parentNode) el.parentNode.removeChild(el);
+      }, 3600);
+    }
+
+    /* ==========================================================================
+       3. طبقة الاتصال المباشر بـ Supabase PostgreSQL RPC (tutor_api)
+       ========================================================================== */
+    function hasValidCreds() {
+      return Boolean(state.apiUrl && state.anonKey && state.apiKey);
+    }
+
+    function buildSupabaseRpcUrl(baseUrl) {
+      const cleaned = String(baseUrl || '').trim().replace(/\/+$/, '');
+      if (!cleaned) return '';
+      if (cleaned.endsWith('/rest/v1/rpc/tutor_api')) return cleaned;
+      return cleaned + '/rest/v1/rpc/tutor_api';
+    }
+
+    async function callApi(action, params) {
+      const payload = Object.assign({ action: action, apiKey: state.apiKey }, params || {});
+
+      if (!state.apiUrl || !state.anonKey) {
+        return { ok: false, code: 'INVALID_INPUT', message: 'يرجى ضبط رابط مشروع Supabase ومفتاح Anon من الإعدادات أولاً' };
+      }
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return { ok: false, code: 'NETWORK_ERROR', isNetworkError: true, message: 'لا يوجد اتصال بالإنترنت' };
+      }
+
+      const rpcUrl = buildSupabaseRpcUrl(state.apiUrl);
+      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
+
+      try {
+        const res = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'apikey': state.anonKey,
+            'Authorization': 'Bearer ' + state.anonKey
+          },
+          body: JSON.stringify({ p_payload: payload }),
+          signal: controller ? controller.signal : undefined
+        });
+        if (timeoutId) clearTimeout(timeoutId);
+
+        const raw = await res.text();
+        if (res.status >= 500) {
+          return { ok: false, code: 'NETWORK_ERROR', isNetworkError: true, message: 'خطأ مؤقت في خادم Supabase (' + res.status + ')' };
+        }
+        if (res.status === 401 || res.status === 403) {
+          return { ok: false, code: 'UNAUTHORIZED', message: 'مفتاح Supabase العام (Anon Key) غير صحيح أو مرفوض' };
+        }
+        if (res.status === 404) {
+          return { ok: false, code: 'NOT_FOUND', message: 'دالة tutor_api غير موجودة — تأكد من تشغيل ملف supabase_setup.sql في SQL Editor' };
+        }
+        try {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed.ok === 'boolean') return parsed;
+          return { ok: false, code: 'INTERNAL_ERROR', message: (parsed && parsed.message) ? parsed.message : 'استجابة غير متوقعة من Supabase' };
+        } catch (_) {
+          return { ok: false, code: 'INTERNAL_ERROR', message: 'تعذر قراءة استجابة الخادم' };
+        }
+      } catch (err) {
+        if (timeoutId) clearTimeout(timeoutId);
+        return {
+          ok: false,
+          code: 'NETWORK_ERROR',
+          isNetworkError: true,
+          message: 'تعذر الوصول للخادم: ' + (err && err.message ? err.message : 'انقطاع الشبكة')
+        };
+      }
+    }
+
+    /* ==========================================================================
+       4. المظهر، الصوت، الاهتزاز، وطبقة التأكيد الفورية (~2.5 ثانية)
+       ========================================================================== */
+    function applyTheme(theme) {
+      state.theme = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', state.theme);
+      try { localStorage.setItem(LS_KEYS.theme, state.theme); } catch (_) {}
+
+      const topBtn = document.getElementById('theme-toggle-btn');
+      const chk = document.getElementById('settings-theme-toggle');
+      if (topBtn) topBtn.textContent = state.theme === 'dark' ? 'الوضع النهاري' : 'الوضع الليلي';
+      if (chk) chk.checked = state.theme === 'dark';
+    }
+
+    function playFeedbackTone(kind) {
+      try {
+        window.__lastFeedback = { type: kind, timestamp: Date.now() };
+      } catch (_) {}
+
+      if (state.soundEnabled) {
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) {
+            if (!state.audioCtx) state.audioCtx = new AC();
+            if (state.audioCtx.state === 'suspended') {
+              state.audioCtx.resume().catch(() => {});
+            }
+            const ctx = state.audioCtx;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            if (kind === 'accept') {
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(660, now);
+              osc.frequency.setValueAtTime(880, now + 0.08);
+              gain.gain.setValueAtTime(0.14, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+              osc.start(now);
+              osc.stop(now + 0.23);
+            } else if (kind === 'low_balance') {
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(520, now);
+              osc.frequency.setValueAtTime(440, now + 0.12);
+              gain.gain.setValueAtTime(0.16, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.30);
+              osc.start(now);
+              osc.stop(now + 0.32);
+            } else if (kind === 'queued') {
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(580, now);
+              gain.gain.setValueAtTime(0.12, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+              osc.start(now);
+              osc.stop(now + 0.19);
+            } else {
+              osc.type = 'sawtooth';
+              osc.frequency.setValueAtTime(220, now);
+              osc.frequency.setValueAtTime(160, now + 0.12);
+              gain.gain.setValueAtTime(0.14, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+              osc.start(now);
+              osc.stop(now + 0.30);
+            }
+          }
+        } catch (_) {}
+      }
+
+      try {
+        if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+          if (kind === 'accept') navigator.vibrate(70);
+          else if (kind === 'low_balance') navigator.vibrate([80, 60, 80]);
+          else if (kind === 'queued') navigator.vibrate([50, 40, 50]);
+          else navigator.vibrate([160, 60, 160]);
+        }
+      } catch (_) {}
+    }
+
+    function showScanOverlay(kind, info) {
+      const overlay = document.getElementById('scan-overlay');
+      const card = document.getElementById('scan-overlay-card');
+      const badge = document.getElementById('scan-overlay-badge');
+      const nameEl = document.getElementById('scan-overlay-name');
+      const groupEl = document.getElementById('scan-overlay-group');
+      const balEl = document.getElementById('scan-overlay-balance');
+      const msgEl = document.getElementById('scan-overlay-msg');
+
+      card.className = 'scan-overlay-card state-' + kind;
+      if (kind === 'accept') {
+        badge.className = 'badge badge-ok';
+        badge.textContent = 'تم تسجيل الحضور';
+        balEl.className = 'badge badge-ok';
+      } else if (kind === 'low_balance') {
+        badge.className = 'badge badge-warn';
+        badge.textContent = 'تنبيه: رصيد الحصص منخفض';
+        balEl.className = 'badge badge-warn';
+      } else if (kind === 'queued') {
+        badge.className = 'badge badge-info';
+        badge.textContent = 'محفوظ للمزامنة (أوفلاين)';
+        balEl.className = 'badge badge-info';
+      } else {
+        badge.className = 'badge badge-danger';
+        badge.textContent = 'تعذر التسجيل';
+        balEl.className = 'badge badge-danger';
+      }
+
+      nameEl.textContent = info.studentName || 'طالب';
+      groupEl.textContent = info.groupName || '';
+      balEl.textContent = info.balanceText || '';
+      msgEl.textContent = info.message || '';
+
+      overlay.classList.remove('hidden');
+      playFeedbackTone(kind);
+
+      clearTimeout(state.overlayTimer);
+      state.overlayTimer = setTimeout(() => {
+        hideScanOverlay();
+      }, 2500);
+    }
+
+    function hideScanOverlay() {
+      clearTimeout(state.overlayTimer);
+      document.getElementById('scan-overlay').classList.add('hidden');
+      if (state.screen === 'attendance' && state.scanMode === 'usb') {
+        const usbInput = document.getElementById('usb-scanner-input');
+        if (usbInput) usbInput.focus();
+      }
+    }
+
+    /* ==========================================================================
+       5. طابور العمل دون اتصال (Offline Queue) والمزامنة التلقائية
+       ========================================================================== */
+    function updateNetworkAndQueueUI() {
+      const pill = document.getElementById('net-status-pill');
+      const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+      pill.textContent = online ? 'متصل' : 'غير متصل';
+      pill.className = 'badge ' + (online ? 'badge-ok' : 'badge-danger');
+
+      const qLen = state.offlineQueue.length;
+      const btn = document.getElementById('offline-queue-btn');
+      const cnt = document.getElementById('offline-queue-count');
+      cnt.textContent = String(qLen);
+      btn.classList.toggle('hidden', qLen === 0);
+
+      renderHomeOfflineCard();
+    }
+
+    function enqueueOfflineAttendance(item) {
+      if (state.offlineQueue.some(q => q.op_id === item.op_id)) return;
+      state.offlineQueue.push(item);
+      saveJsonStorage(LS_KEYS.queue, state.offlineQueue);
+      updateNetworkAndQueueUI();
+    }
+
+    async function syncOfflineQueueNow(manualTrigger) {
+      if (state.isSyncingQueue || state.offlineQueue.length === 0) return;
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (manualTrigger) showToast('لا يوجد اتصال بالإنترنت حالياً', 'warn');
+        return;
+      }
+
+      state.isSyncingQueue = true;
+      try {
+        const snapshot = state.offlineQueue.slice();
+        const res = await callApi('syncOfflineQueue', { items: snapshot });
+        if (!res.ok || !res.data || !Array.isArray(res.data.results)) {
+          if (manualTrigger) showToast(res.message || 'تعذرت المزامنة', 'danger');
+          return;
+        }
+
+        const resultMap = new Map();
+        for (const r of res.data.results) {
+          if (r && r.op_id) resultMap.set(r.op_id, r);
+        }
+
+        let syncedCount = 0;
+        let rejectedCount = 0;
+        const remaining = [];
+
+        for (const item of state.offlineQueue) {
+          const r = resultMap.get(item.op_id);
+          if (!r) {
+            remaining.push(item);
+            continue;
+          }
+          if (r.ok) {
+            syncedCount++;
+          } else if (NON_RETRYABLE_CODES.has(r.code)) {
+            rejectedCount++;
+            showToast(`تم رفض عملية (${item.student_label || item.op_id}): ${r.message}`, 'warn');
+          } else {
+            remaining.push(item);
+          }
+        }
+
+        state.offlineQueue = remaining;
+        saveJsonStorage(LS_KEYS.queue, state.offlineQueue);
+        updateNetworkAndQueueUI();
+
+        if (syncedCount > 0) {
+          showToast(`تمت مزامنة ${syncedCount} عملية بنجاح`, 'ok');
+          await refreshBootstrapAndDashboard();
+          if (state.screen === 'attendance' && state.selectedSessionId) {
+            await loadSessionDetails(state.selectedSessionId);
+          }
+        } else if (manualTrigger && rejectedCount === 0) {
+          showToast('لا تزال بعض العمليات قيد الانتظار', 'warn');
+        }
+      } finally {
+        state.isSyncingQueue = false;
+      }
+    }
+
+    function renderHomeOfflineCard() {
+      const card = document.getElementById('home-offline-card');
+      const list = document.getElementById('home-offline-list');
+      if (!card || !list) return;
+      if (state.offlineQueue.length === 0) {
+        card.classList.add('hidden');
+        list.innerHTML = '';
+        return;
+      }
+      card.classList.remove('hidden');
+      list.innerHTML = state.offlineQueue.map(item => `
+        <div class="list-item">
+          <div>
+            <strong>${escapeHtml(item.student_label || item.token || item.student_no || item.student_id)}</strong>
+            <div style="font-size:12px;color:var(--text-secondary);">
+              الحصة: <span class="num">${escapeHtml(item.session_id)}</span> |
+              الحالة: ${escapeHtml(STATUS_LABELS[item.status] || item.status)}
+            </div>
+          </div>
+          <span class="badge badge-info num">${escapeHtml(item.op_id.slice(0, 8))}</span>
+        </div>
+      `).join('');
+    }
+
+    /* ==========================================================================
+       6. النوافذ المنبثقة غير الحاجبة (بديل كامل عن alert/confirm/prompt)
+       ========================================================================== */
+    let modalAbortController = null;
+
+    function openModal(title, htmlContent, onMount) {
+      if (modalAbortController) {
+        modalAbortController.abort();
+        modalAbortController = null;
+      }
+      modalAbortController = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const signal = modalAbortController ? modalAbortController.signal : undefined;
+
+      const backdrop = document.getElementById('app-modal');
+      document.getElementById('modal-title').textContent = title;
+      const body = document.getElementById('modal-body');
+      body.innerHTML = '';
+      const contentWrap = document.createElement('div');
+      contentWrap.className = 'modal-content-wrap';
+      contentWrap.innerHTML = htmlContent;
+      body.appendChild(contentWrap);
+      backdrop.classList.remove('hidden');
+      if (typeof onMount === 'function') onMount(contentWrap, signal);
+    }
+
+    function closeModal() {
+      if (modalAbortController) {
+        modalAbortController.abort();
+        modalAbortController = null;
+      }
+      document.getElementById('app-modal').classList.add('hidden');
+      document.getElementById('modal-body').innerHTML = '';
+    }
+
+    /* ==========================================================================
+       7. التنقل بين الشاشات وإدارة دورة حياة الكاميرا
+       ========================================================================== */
+    async function navigateTo(screenName) {
+      if (state.screen === 'attendance' && screenName !== 'attendance') {
+        await stopCameraIfRunning();
+      }
+      if (screenName !== 'qr-cards' && screenName !== 'profile') {
+        state.previousScreen = screenName;
+      }
+      state.screen = screenName;
+
+      document.querySelectorAll('.screen').forEach(el => {
+        el.classList.toggle('active', el.id === 'screen-' + screenName);
+      });
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.classList.toggle('active', btn.getAttribute('data-screen') === screenName);
+      });
+
+      if (screenName === 'home') {
+        renderHomeScreen();
+      } else if (screenName === 'attendance') {
+        renderAttendanceSelectors();
+        refreshGroupSessionsFromServer(state.selectedGroupId);
+        if (state.scanMode === 'usb') {
+          setTimeout(() => {
+            const el = document.getElementById('usb-scanner-input');
+            if (el) el.focus();
+          }, 50);
+        }
+      } else if (screenName === 'students') {
+        renderStudentsScreen();
+      } else if (screenName === 'payments') {
+        renderPaymentsScreen();
+      } else if (screenName === 'reports') {
+        await loadReports();
+      } else if (screenName === 'settings') {
+        renderSettingsScreen();
+        if (hasValidCreds()) {
+          callApi('getSettings', {}).then((res) => {
+            if (res.ok && res.data && res.data.settings) {
+              applySettingsToUI(res.data.settings);
+              if (state.screen === 'settings') renderSettingsScreen();
+            }
+          });
+        }
+      } else if (screenName === 'qr-cards') {
+        renderQrCardsView();
+      }
+    }
+
+    /* ==========================================================================
+       8. تحميل البيانات الأولي (bootstrap + dashboard)
+       ========================================================================== */
+    function applySettingsToUI(settings) {
+      if (!settings) return;
+      state.settings = Object.assign({}, state.settings, settings);
+      const centerName = state.settings.center_name || 'نظام متابعة الحضور';
+      const currency = state.settings.currency || 'ج.م';
+      document.getElementById('header-center-name').textContent = centerName;
+      document.title = centerName;
+      document.querySelectorAll('.currency-unit').forEach(el => {
+        el.textContent = currency;
+      });
+    }
+
+    function applyBootstrapData(data) {
+      if (!data) return;
+      if (Array.isArray(data.students)) state.students = data.students;
+      if (Array.isArray(data.groups)) state.groups = data.groups;
+      if (Array.isArray(data.members)) state.members = data.members;
+      if (Array.isArray(data.sessions)) state.sessions = data.sessions;
+      if (data.settings) applySettingsToUI(data.settings);
+      saveJsonStorage(LS_KEYS.bootstrapCache, data);
+    }
+
+    async function refreshBootstrapAndDashboard() {
+      const setupBanner = document.getElementById('setup-banner');
+      const missingCreds = !hasValidCreds();
+      setupBanner.classList.toggle('hidden', !missingCreds);
+      if (missingCreds) {
+        return false;
+      }
+
+      const [bootRes, dashRes] = await Promise.all([
+        callApi('bootstrap', {}),
+        callApi('dashboard', {})
+      ]);
+
+      if (bootRes.ok && bootRes.data) {
+        applyBootstrapData(bootRes.data);
+      } else if (!bootRes.isNetworkError && bootRes.code === 'UNAUTHORIZED') {
+        showToast(bootRes.message || 'مفتاح API غير صحيح', 'danger');
+      }
+
+      if (dashRes.ok && dashRes.data) {
+        state.dashboard = dashRes.data;
+      }
+
+      renderAllActiveViews();
+      return bootRes.ok;
+    }
+
+    function renderAllActiveViews() {
+      renderHomeScreen();
+      renderAttendanceSelectors();
+      renderStudentsScreen();
+      renderPaymentsFormOptions();
+      renderQrFilterOptions();
+      if (state.screen === 'qr-cards') renderQrCardsView();
+      if (state.screen === 'settings') renderSettingsScreen();
+    }
+
+    /* ==========================================================================
+       9. الشاشة 1: الرئيسية (Home)
+       ========================================================================== */
+    function renderHomeScreen() {
+      const dash = state.dashboard;
+      const currency = state.settings.currency || 'ج.م';
+      const threshold = Number(state.settings.low_balance_threshold || 2);
+
+      const activeStudents = dash && dash.stats ? dash.stats.active_students : state.students.filter(s => s.status === 'active').length;
+      const openSessions = dash ? (dash.open_sessions || []) : state.sessions.filter(s => s.status === 'open').map(s => {
+        const g = state.groups.find(x => x.group_id === s.group_id);
+        return Object.assign({}, s, { group_name: g ? g.name : '' });
+      });
+      const lowBalStudents = dash ? (dash.low_balance_students || []) : state.students.filter(s => s.status === 'active' && Number(s.session_balance) <= threshold);
+      const debtStudents = dash ? (dash.debt_students || []) : state.students.filter(s => Number(s.financial_balance) > 0);
+      const totalDebt = dash && dash.stats ? dash.stats.total_financial_debt : debtStudents.reduce((acc, s) => acc + Number(s.financial_balance || 0), 0);
+
+      document.getElementById('kpi-active-students').textContent = String(activeStudents);
+      document.getElementById('kpi-open-sessions').textContent = String(openSessions.length);
+      document.getElementById('kpi-low-balance').textContent = String(lowBalStudents.length);
+      document.getElementById('kpi-debt-count').textContent = String(debtStudents.length);
+      document.getElementById('kpi-total-debt').textContent = `${totalDebt} ${currency}`;
+
+      // الحصص المفتوحة
+      const openBox = document.getElementById('home-open-sessions');
+      if (openSessions.length === 0) {
+        openBox.innerHTML = '<div class="empty-state">لا توجد حصص مفتوحة حالياً</div>';
+      } else {
+        openBox.innerHTML = openSessions.map(ses => `
+          <div class="list-item">
+            <div>
+              <strong>${escapeHtml(ses.group_name || ses.group_id)}</strong>
+              <div style="font-size:13px;color:var(--text-secondary);">
+                ${escapeHtml(ses.title || ses.session_id)} — <span class="num">${escapeHtml(ses.session_date)}</span>
+              </div>
+            </div>
+            <button type="button" class="btn btn-sm btn-primary" data-jump-session="${escapeHtml(ses.session_id)}" data-jump-group="${escapeHtml(ses.group_id)}">فتح التسجيل</button>
+          </div>
+        `).join('');
+      }
+
+      // تنبيهات انخفاض الرصيد
+      const lowBox = document.getElementById('home-low-balance-list');
+      if (lowBalStudents.length === 0) {
+        lowBox.innerHTML = '<div class="empty-state">لا توجد تنبيهات انخفاض رصيد</div>';
+      } else {
+        lowBox.innerHTML = lowBalStudents.map(st => {
+          const msg = `السلام عليكم، ولي أمر الطالب/ة ${st.name}. نحيطكم علماً أن رصيد الحصص المتبقي (${st.session_balance}) حصة فقط. يرجى التجديد قبل الحصة القادمة.`;
+          const waUrl = buildWhatsAppLink(st.guardian_phone, msg);
+          return `
+            <div class="list-item">
+              <div>
+                <button type="button" class="btn btn-sm" style="border:none;padding:0;background:none;color:var(--brand-text);" data-open-profile="${escapeHtml(st.student_id)}">${escapeHtml(st.name)}</button>
+                <div style="font-size:12px;color:var(--text-secondary);">كود: <span class="num">${escapeHtml(st.student_no)}</span></div>
+              </div>
+              <div class="row-actions">
+                <span class="badge badge-warn num">${escapeHtml(st.session_balance)} حصص</span>
+                <a class="btn btn-sm btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">واتساب</a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      // تنبيهات المديونية
+      const debtBox = document.getElementById('home-debt-list');
+      if (debtStudents.length === 0) {
+        debtBox.innerHTML = '<div class="empty-state">لا توجد مديونيات مستحقة</div>';
+      } else {
+        debtBox.innerHTML = debtStudents.map(st => {
+          const msg = `السلام عليكم، ولي أمر الطالب/ة ${st.name}. يوجد رصيد مالي مستحق بقيمة ${st.financial_balance} ${currency}. يرجى السداد في أقرب وقت.`;
+          const waUrl = buildWhatsAppLink(st.guardian_phone, msg);
+          return `
+            <div class="list-item">
+              <div>
+                <button type="button" class="btn btn-sm" style="border:none;padding:0;background:none;color:var(--brand-text);" data-open-profile="${escapeHtml(st.student_id)}">${escapeHtml(st.name)}</button>
+                <div style="font-size:12px;color:var(--text-secondary);">كود: <span class="num">${escapeHtml(st.student_no)}</span></div>
+              </div>
+              <div class="row-actions">
+                <span class="badge badge-danger num">${escapeHtml(st.financial_balance)} ${escapeHtml(currency)}</span>
+                <button type="button" class="btn btn-sm btn-primary" data-settle-student="${escapeHtml(st.student_id)}">سداد</button>
+                <a class="btn btn-sm btn-wa" href="${escapeHtml(waUrl)}" target="_blank" rel="noopener">واتساب</a>
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      renderHomeOfflineCard();
+    }
+
+    /* ==========================================================================
+       10. الشاشة 2: تسجيل الحضور (الكاميرا بـ pause/resume + USB + يدوي + الكشف الحي)
+       ========================================================================== */
+    function renderAttendanceSelectors() {
+      const groupSel = document.getElementById('att-group-select');
+      const activeGroups = state.groups.filter(g => g.status === 'active');
+
+      groupSel.innerHTML = activeGroups.length
+        ? activeGroups.map(g => `<option value="${escapeHtml(g.group_id)}">${escapeHtml(g.name)}</option>`).join('')
+        : '<option value="">لا توجد مجموعات نشطة</option>';
+
+      if (state.selectedGroupId && activeGroups.some(g => g.group_id === state.selectedGroupId)) {
+        groupSel.value = state.selectedGroupId;
+      } else if (activeGroups.length) {
+        state.selectedGroupId = activeGroups[0].group_id;
+        groupSel.value = state.selectedGroupId;
+      } else {
+        state.selectedGroupId = '';
+      }
+
+      renderAttendanceSessionOptions();
+    }
+
+    function renderAttendanceSessionOptions() {
+      const sesSel = document.getElementById('att-session-select');
+      const groupSessions = state.sessions
+        .filter(s => s.group_id === state.selectedGroupId)
+        .sort((a, b) => (b.session_date || '').localeCompare(a.session_date || ''));
+
+      if (groupSessions.length === 0) {
+        sesSel.innerHTML = '<option value="">لا توجد حصص — أنشئ حصة جديدة</option>';
+        state.selectedSessionId = '';
+        state.currentSessionDetails = null;
+        renderSessionControlsAndRoster();
+        return;
+      }
+
+      sesSel.innerHTML = groupSessions.map(s => {
+        const stLabel = STATUS_LABELS[s.status] || s.status;
+        return `<option value="${escapeHtml(s.session_id)}">${escapeHtml(s.title || s.session_id)} (${escapeHtml(s.session_date)} - ${escapeHtml(stLabel)})</option>`;
+      }).join('');
+
+      if (state.selectedSessionId && groupSessions.some(s => s.session_id === state.selectedSessionId)) {
+        sesSel.value = state.selectedSessionId;
+      } else {
+        const firstOpen = groupSessions.find(s => s.status === 'open') || groupSessions[0];
+        state.selectedSessionId = firstOpen.session_id;
+        sesSel.value = state.selectedSessionId;
+      }
+
+      try {
+        localStorage.setItem(LS_KEYS.lastGroupId, state.selectedGroupId);
+        localStorage.setItem(LS_KEYS.lastSessionId, state.selectedSessionId);
+      } catch (_) {}
+
+      loadSessionDetails(state.selectedSessionId);
+    }
+
+    async function refreshGroupSessionsFromServer(groupId) {
+      if (!groupId || !hasValidCreds()) return;
+      const res = await callApi('getSessions', { group_id: groupId });
+      if (res.ok && res.data && Array.isArray(res.data.sessions)) {
+        const other = state.sessions.filter(s => s.group_id !== groupId);
+        state.sessions = other.concat(res.data.sessions);
+        if (state.screen === 'attendance' && state.selectedGroupId === groupId) {
+          renderAttendanceSessionOptions();
+        }
+      }
+    }
+
+    async function loadSessionDetails(sessionId) {
+      if (!sessionId) {
+        state.currentSessionDetails = null;
+        renderSessionControlsAndRoster();
+        return;
+      }
+      const res = await callApi('getSessionDetails', { session_id: sessionId });
+      if (res.ok && res.data) {
+        state.currentSessionDetails = res.data;
+      }
+      renderSessionControlsAndRoster();
+    }
+
+    function renderSessionControlsAndRoster() {
+      const controls = document.getElementById('att-session-controls');
+      const closedBanner = document.getElementById('att-closed-banner');
+      const rosterBox = document.getElementById('att-roster-list');
+      const countEl = document.getElementById('att-roster-count');
+      const manualSel = document.getElementById('manual-student-select');
+
+      const details = state.currentSessionDetails;
+      const ses = details && details.session ? details.session : state.sessions.find(s => s.session_id === state.selectedSessionId);
+
+      if (!ses) {
+        controls.classList.add('hidden');
+        closedBanner.classList.add('hidden');
+        countEl.textContent = '0';
+        rosterBox.innerHTML = '<div class="empty-state">اختر حصة أو أنشئ حصة جديدة لبدء التسجيل</div>';
+        manualSel.innerHTML = '<option value="">اختر طالباً</option>';
+        return;
+      }
+
+      controls.classList.remove('hidden');
+      const badge = document.getElementById('att-session-status-badge');
+      badge.textContent = STATUS_LABELS[ses.status] || ses.status;
+      badge.className = 'badge ' + (ses.status === 'open' ? 'badge-ok' : (ses.status === 'closed' ? 'badge-warn' : 'badge-danger'));
+
+      const isOpen = ses.status === 'open';
+      document.getElementById('btn-bulk-absent').classList.toggle('hidden', !isOpen);
+      document.getElementById('btn-close-session').classList.toggle('hidden', !isOpen);
+      document.getElementById('btn-cancel-session').classList.toggle('hidden', ses.status === 'cancelled');
+
+      closedBanner.classList.toggle('hidden', isOpen);
+      document.getElementById('att-closed-msg').textContent = ses.status === 'cancelled'
+        ? `هذه الحصة ملغاة (${ses.cancel_reason || 'بدون سبب'}).`
+        : 'هذه الحصة مغلقة ولا تقبل تسجيلاً جديداً (يمكن تعديل الحضور من الكشف فقط).';
+
+      const roster = details && Array.isArray(details.roster) ? details.roster : [];
+      countEl.textContent = String(roster.length);
+
+      manualSel.innerHTML = '<option value="">-- اختر طالباً --</option>' + roster.map(r =>
+        `<option value="${escapeHtml(r.student.student_id)}">${escapeHtml(r.student.name)} (${escapeHtml(r.student.student_no)}) — رصيد ${escapeHtml(r.session_balance)}</option>`
+      ).join('');
+
+      if (roster.length === 0) {
+        rosterBox.innerHTML = '<div class="empty-state">لا يوجد طلاب مسجلون في هذه المجموعة</div>';
+        return;
+      }
+
+      rosterBox.innerHTML = roster.map(item => {
+        const st = item.student;
+        const att = item.attendance;
+        let attBadge = '<span class="badge badge-neutral">لم يُسجل</span>';
+        if (att) {
+          const bClass = att.status === 'present' ? 'badge-ok' : (att.status === 'late' ? 'badge-warn' : (att.status === 'absent' ? 'badge-danger' : 'badge-info'));
+          attBadge = `<span class="badge ${bClass}">${escapeHtml(STATUS_LABELS[att.status] || att.status)}</span>`;
+        }
+
+        let actionsHtml = '';
+        if (att && ses.status !== 'cancelled') {
+          actionsHtml += `<button type="button" class="btn btn-sm" data-edit-att="${escapeHtml(att.attendance_id)}" data-edit-cur="${escapeHtml(att.status)}">تعديل الحضور</button>`;
+        } else if (!att && isOpen) {
+          actionsHtml += `<button type="button" class="btn btn-sm btn-primary" data-quick-mark="${escapeHtml(st.student_id)}">تسجيل</button>`;
+        }
+        if (att && att.status === 'absent') {
+          const msg = `السلام عليكم، ولي أمر الطالب/ة ${st.name}. نحيطكم علماً بتغيبه/ا عن حصة اليوم (${ses.session_date}).`;
+          actionsHtml += `<a class="btn btn-sm btn-wa" href="${escapeHtml(buildWhatsAppLink(st.guardian_phone, msg))}" target="_blank" rel="noopener">واتساب غياب</a>`;
+        }
+
+        return `
+          <div class="list-item">
+            <div>
+              <strong>${escapeHtml(st.name)}</strong>
+              <span class="num" style="font-size:12px;color:var(--text-secondary);">(${escapeHtml(st.student_no)})</span>
+              <div style="font-size:12px;color:var(--text-secondary);">
+                رصيد الحصص: <strong class="num">${escapeHtml(item.session_balance)}</strong>
+              </div>
+            </div>
+            <div class="row-actions">
+              ${attBadge}
+              ${actionsHtml}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /** إرسال تسجيل الحضور مع التعامل مع الأوفلاين والرفض التجاري */
+    async function submitAttendanceRecord(identifier, source) {
+      if (!state.selectedSessionId) {
+        showToast('يرجى اختيار حصة مفتوحة أولاً', 'warn');
+        return;
+      }
+      const status = document.getElementById('att-scan-status').value || 'present';
+      const opId = generateOpId();
+      const payload = Object.assign({
+        session_id: state.selectedSessionId,
+        status: status,
+        source: source || 'manual',
+        op_id: opId
+      }, identifier);
+
+      // إذا كان المتصفح مقطوعاً عن الشبكة نحفظ العملية فوراً في طابور الأوفلاين
+      const localMatch = findLocalStudentMatch(identifier);
+      const localGroup = state.groups.find(g => g.group_id === state.selectedGroupId);
+
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        enqueueOfflineAttendance(Object.assign({}, payload, {
+          source: 'offline',
+          queued_at: new Date().toISOString(),
+          student_label: localMatch ? localMatch.name : (identifier.student_no || identifier.token || identifier.student_id)
+        }));
+        showScanOverlay('queued', {
+          studentName: localMatch ? localMatch.name : (identifier.student_no || identifier.token),
+          groupName: localGroup ? localGroup.name : '',
+          balanceText: 'بانتظار عودة الاتصال',
+          message: 'تم حفظ الحضور في طابور عدم الاتصال برقم تتبع فريد'
+        });
+        return;
+      }
+
+      const res = await callApi('recordAttendance', payload);
+      if (res.ok && res.data) {
+        const d = res.data;
+        if (d.student && d.student.student_id) {
+          const idx = state.students.findIndex(s => s.student_id === d.student.student_id);
+          const patched = Object.assign(
+            {},
+            idx >= 0 ? state.students[idx] : {},
+            d.student,
+            {
+              session_balance: d.session_balance != null ? d.session_balance : d.student.session_balance,
+              financial_balance: d.financial_balance != null ? d.financial_balance : d.student.financial_balance,
+              is_low_balance: typeof d.is_low_balance === 'boolean' ? d.is_low_balance : d.student.is_low_balance
+            }
+          );
+          if (idx >= 0) state.students[idx] = patched;
+          else state.students.push(patched);
+          saveJsonStorage(LS_KEYS.bootstrapCache, {
+            students: state.students,
+            groups: state.groups,
+            members: state.members,
+            sessions: state.sessions,
+            settings: state.settings
+          });
+          if (state.dashboard) {
+            const thr = Number(state.settings.low_balance_threshold || 2);
+            const lows = state.students.filter(s => s.status === 'active' && Number(s.session_balance) <= thr);
+            const debts = state.students.filter(s => Number(s.financial_balance) > 0);
+            state.dashboard.low_balance_students = lows;
+            state.dashboard.debt_students = debts;
+            if (state.dashboard.stats) {
+              state.dashboard.stats.low_balance_count = lows.length;
+              state.dashboard.stats.debt_count = debts.length;
+              state.dashboard.stats.total_financial_debt = debts.reduce((acc, s) => acc + Number(s.financial_balance || 0), 0);
+            }
+          }
+        }
+        const kind = d.is_low_balance ? 'low_balance' : 'accept';
+        showScanOverlay(kind, {
+          studentName: d.student ? d.student.name : '',
+          groupName: d.group ? d.group.name : '',
+          balanceText: `الرصيد المتبقي: ${d.session_balance} حصة`,
+          message: d.idempotent_replay ? 'تم استرجاع نفس العملية المسجلة مسبقاً' : (d.is_low_balance ? 'تنبيه: رصيد الحصص منخفض' : 'تم خصم الحصة وتسجيل الحضور')
+        });
+        await loadSessionDetails(state.selectedSessionId);
+        return;
+      }
+
+      // حفظ في طابور الأوفلاين فقط عند فشل الشبكة أو LOCK_TIMEOUT (وليس الرفض التجاري)
+      if (res.isNetworkError || res.code === 'LOCK_TIMEOUT') {
+        enqueueOfflineAttendance(Object.assign({}, payload, {
+          source: 'offline',
+          queued_at: new Date().toISOString(),
+          student_label: localMatch ? localMatch.name : (identifier.student_no || identifier.token || identifier.student_id)
+        }));
+        showScanOverlay('queued', {
+          studentName: localMatch ? localMatch.name : (identifier.student_no || identifier.token),
+          groupName: localGroup ? localGroup.name : '',
+          balanceText: 'حُفظ محلياً لإعادة المحاولة',
+          message: res.message || 'انقطع الاتصال، تم الحفظ في طابور الأوفلاين'
+        });
+        return;
+      }
+
+      // رفض تجاري (تكرار حضور / رصيد غير كافٍ / غير مشترك في المجموعة)
+      showScanOverlay('reject', {
+        studentName: localMatch ? localMatch.name : 'تعذر القبول',
+        groupName: localGroup ? localGroup.name : '',
+        balanceText: res.code || 'مرفوض',
+        message: res.message || 'تم رفض التسجيل'
+      });
+    }
+
+    function findLocalStudentMatch(identifier) {
+      if (identifier.student_id) return state.students.find(s => s.student_id === identifier.student_id);
+      if (identifier.token) return state.students.find(s => s.qr_token === identifier.token);
+      if (identifier.student_no) return state.students.find(s => s.student_no === identifier.student_no);
+      return null;
+    }
+
+    /** إدارة وضع الكاميرا بـ 3 ثوانٍ تهدئة عبر pause(true)/resume() دون إيقاف الكاميرا */
+    async function toggleCameraScanner() {
+      if (state.scannerState === 'starting') return;
+      if (state.scannerState === 'running' || state.scannerState === 'paused') {
+        await stopCameraIfRunning();
+        return;
+      }
+
+      const notice = document.getElementById('camera-iframe-notice');
+      if (typeof Html5Qrcode === 'undefined') {
+        notice.classList.remove('hidden');
+        showToast('مكتبة الكاميرا غير محملة — استخدم مسح الصورة أو USB أو الإدخال اليدوي', 'warn');
+        return;
+      }
+
+      state.scannerState = 'starting';
+      const btn = document.getElementById('btn-toggle-camera');
+      btn.textContent = 'جارٍ التشغيل...';
+
+      try {
+        if (!state.scanner) {
+          state.scanner = new Html5Qrcode('qr-reader', { verbose: false });
+        }
+        const cameras = await Html5Qrcode.getCameras();
+        const camConfig = (cameras && cameras.length)
+          ? { facingMode: 'environment' }
+          : { facingMode: 'environment' };
+
+        await state.scanner.start(
+          camConfig,
+          { fps: 10, qrbox: { width: 220, height: 220 } },
+          onCameraScanSuccess,
+          () => {}
+        );
+        state.scannerState = 'running';
+        notice.classList.add('hidden');
+        btn.textContent = 'إيقاف الكاميرا';
+      } catch (err) {
+        state.scannerState = 'idle';
+        btn.textContent = 'تشغيل الكاميرا';
+        notice.classList.remove('hidden');
+        showToast('تعذر تشغيل الكاميرا المباشرة — استخدم مسح صورة QR أو وضع USB', 'warn');
+      }
+    }
+
+    async function stopCameraIfRunning() {
+      clearTimeout(state.resumeTimer);
+      document.getElementById('camera-cooldown-badge').classList.add('hidden');
+      if (state.scanner && (state.scannerState === 'running' || state.scannerState === 'paused')) {
+        try {
+          await state.scanner.stop();
+        } catch (_) {}
+      }
+      state.scannerState = 'idle';
+      const btn = document.getElementById('btn-toggle-camera');
+      if (btn) btn.textContent = 'تشغيل الكاميرا';
+    }
+
+    async function onCameraScanSuccess(decodedText) {
+      const token = String(decodedText || '').trim();
+      if (!token) return;
+      if (state.isSubmittingScan || Date.now() < state.scanCooldownUntil) return;
+
+      // تفعيل التهدئة لمدة 3 ثوانٍ عبر pause(true)/resume() دون إيقاف أو إعادة تهيئة الكاميرا
+      state.scanCooldownUntil = Date.now() + 3000;
+      state.isSubmittingScan = true;
+
+      const cooldownBadge = document.getElementById('camera-cooldown-badge');
+      cooldownBadge.classList.remove('hidden');
+
+      if (state.scanner && state.scannerState === 'running') {
+        try {
+          state.scanner.pause(true);
+          state.scannerState = 'paused';
+        } catch (_) {}
+      }
+
+      clearTimeout(state.resumeTimer);
+      state.resumeTimer = setTimeout(() => {
+        cooldownBadge.classList.add('hidden');
+        if (state.scanner && state.scannerState === 'paused') {
+          try {
+            state.scanner.resume();
+            state.scannerState = 'running';
+          } catch (_) {}
+        }
+      }, 3000);
+
+      try {
+        await submitAttendanceRecord({ token: token }, 'camera');
+      } finally {
+        state.isSubmittingScan = false;
+      }
+    }
+
+    async function handleQrFileUpload(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        if (typeof Html5Qrcode === 'undefined') {
+          showToast('مكتبة قراءة QR غير متوفرة حالياً', 'warn');
+          return;
+        }
+        if (state.scannerState === 'running' || state.scannerState === 'paused') {
+          await stopCameraIfRunning();
+        }
+        if (!state.scanner) {
+          state.scanner = new Html5Qrcode('qr-reader', { verbose: false });
+        }
+        const decoded = await state.scanner.scanFile(file, false);
+        if (decoded) {
+          await submitAttendanceRecord({ token: String(decoded).trim() }, 'camera');
+        }
+      } catch (_) {
+        showToast('تعذر قراءة رمز QR من الصورة المختارة', 'danger');
+      } finally {
+        e.target.value = '';
+      }
+    }
+
+    /* ==========================================================================
+       11. الشاشة 3: الطلاب والبحث والمجموعات
+       ========================================================================== */
+    function getStudentGroups(studentId) {
+      const activeGroupIds = new Set(
+        state.members.filter(m => m.student_id === studentId && m.status === 'active').map(m => m.group_id)
+      );
+      return state.groups.filter(g => activeGroupIds.has(g.group_id));
+    }
+
+    function renderStudentsScreen() {
+      const groupFilter = document.getElementById('students-filter-group');
+      const prevVal = groupFilter.value;
+      groupFilter.innerHTML = '<option value="">كل المجموعات</option>' +
+        state.groups.map(g => `<option value="${escapeHtml(g.group_id)}">${escapeHtml(g.name)}</option>`).join('');
+      if (prevVal) groupFilter.value = prevVal;
+
+      const query = normalizeArabic(document.getElementById('students-search-input').value);
+      const selectedGid = groupFilter.value;
+      const filterMode = document.getElementById('students-filter-balance').value;
+      const threshold = Number(state.settings.low_balance_threshold || 2);
+
+      let memberSet = null;
+      if (selectedGid) {
+        memberSet = new Set(
+          state.members.filter(m => m.group_id === selectedGid && m.status === 'active').map(m => m.student_id)
+        );
+      }
+
+      const filtered = state.students.filter(st => {
+        if (memberSet && !memberSet.has(st.student_id)) return false;
+        if (filterMode === 'low_balance' && !(st.status === 'active' && Number(st.session_balance) <= threshold)) return false;
+        if (filterMode === 'debt' && !(Number(st.financial_balance) > 0)) return false;
+        if (filterMode === 'active' && st.status !== 'active') return false;
+        if (filterMode === 'inactive' && st.status === 'active') return false;
+
+        if (query) {
+          const hay = normalizeArabic([st.name, st.student_no, st.phone, st.guardian_phone].join(' '));
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      renderStudentsRows(filtered);
+    }
+
+    function renderStudentsRows(filtered) {
+      const threshold = Number(state.settings.low_balance_threshold || 2);
+      const currency = state.settings.currency || 'ج.م';
+      const listEl = document.getElementById('students-list');
+      if (!filtered || filtered.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">لا توجد نتائج مطابقة</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map(st => {
+        const sGroups = getStudentGroups(st.student_id);
+        const lowCls = Number(st.session_balance) <= threshold ? 'badge-warn' : 'badge-ok';
+        const debtCls = Number(st.financial_balance) > 0 ? 'badge-danger' : 'badge-neutral';
+        const statusCls = st.status === 'active' ? 'badge-ok' : 'badge-neutral';
+        return `
+          <div class="list-item">
+            <div>
+              <div class="row-actions">
+                <strong>${escapeHtml(st.name)}</strong>
+                <span class="badge ${statusCls}">${escapeHtml(STATUS_LABELS[st.status] || st.status)}</span>
+              </div>
+              <div style="font-size:13px;color:var(--text-secondary);margin-top:3px;">
+                كود: <span class="num">${escapeHtml(st.student_no)}</span> |
+                هاتف: <span class="num">${escapeHtml(st.phone)}</span> |
+                ولي الأمر: <span class="num">${escapeHtml(st.guardian_phone)}</span>
+              </div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:3px;">
+                المجموعات: ${sGroups.length ? sGroups.map(g => escapeHtml(g.name)).join('، ') : 'غير منضم لمجموعة'}
+              </div>
+            </div>
+            <div class="row-actions">
+              <span class="badge ${lowCls} num">${escapeHtml(st.session_balance)} حصص</span>
+              <span class="badge ${debtCls} num">دين ${escapeHtml(st.financial_balance)} ${escapeHtml(currency)}</span>
+              <button type="button" class="btn btn-sm btn-primary" data-open-profile="${escapeHtml(st.student_id)}">ملف الطالب</button>
+              <button type="button" class="btn btn-sm" data-edit-student="${escapeHtml(st.student_id)}">تعديل</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openStudentFormModal(existingStudent) {
+      const isEdit = !!existingStudent;
+      const activeGroups = state.groups.filter(g => g.status === 'active');
+      const groupsCheckboxes = !isEdit ? `
+        <div class="field" style="grid-column: 1 / -1;">
+          <label>المجموعات</label>
+          <div class="form-grid form-grid-2">
+            ${activeGroups.map(g => `
+              <label class="switch-row">
+                <span>${escapeHtml(g.name)}</span>
+                <input type="checkbox" name="group_ids" value="${escapeHtml(g.group_id)}">
+              </label>
+            `).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      openModal(isEdit ? 'تعديل بيانات الطالب' : 'إضافة طالب جديد', `
+        <form id="student-modal-form" class="form-grid form-grid-2">
+          <div class="field">
+            <label>رقم الطالب (student_no)</label>
+            <input name="student_no" type="text" class="input num" required value="${escapeHtml(isEdit ? existingStudent.student_no : '')}">
+          </div>
+          <div class="field">
+            <label>الاسم الكامل</label>
+            <input name="name" type="text" class="input" required value="${escapeHtml(isEdit ? existingStudent.name : '')}">
+          </div>
+          <div class="field">
+            <label>هاتف الطالب</label>
+            <input name="phone" type="text" class="input num" required value="${escapeHtml(isEdit ? existingStudent.phone : '')}">
+          </div>
+          <div class="field">
+            <label>هاتف ولي الأمر</label>
+            <input name="guardian_phone" type="text" class="input num" required value="${escapeHtml(isEdit ? existingStudent.guardian_phone : '')}">
+          </div>
+          <div class="field">
+            <label>اسم ولي الأمر</label>
+            <input name="guardian_name" type="text" class="input" value="${escapeHtml(isEdit ? existingStudent.guardian_name : '')}">
+          </div>
+          <div class="field">
+            <label>الحالة</label>
+            <select name="status" class="select">
+              <option value="active" ${(!isEdit || existingStudent.status === 'active') ? 'selected' : ''}>نشط</option>
+              <option value="inactive" ${(isEdit && existingStudent.status === 'inactive') ? 'selected' : ''}>غير نشط</option>
+              <option value="suspended" ${(isEdit && existingStudent.status === 'suspended') ? 'selected' : ''}>موقوف</option>
+            </select>
+          </div>
+          <div class="field" style="grid-column: 1 / -1;">
+            <label>ملاحظات</label>
+            <input name="notes" type="text" class="input" value="${escapeHtml(isEdit ? existingStudent.notes : '')}">
+          </div>
+          ${groupsCheckboxes}
+          <div class="row-actions" style="grid-column: 1 / -1;">
+            <button type="submit" class="btn btn-primary">${isEdit ? 'حفظ التعديلات' : 'إضافة الطالب'}</button>
+          </div>
+        </form>
+      `, (body) => {
+        body.querySelector('#student-modal-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const payload = {
+            student_no: fd.get('student_no'),
+            name: fd.get('name'),
+            phone: fd.get('phone'),
+            guardian_phone: fd.get('guardian_phone'),
+            guardian_name: fd.get('guardian_name'),
+            status: fd.get('status'),
+            notes: fd.get('notes')
+          };
+          let res;
+          if (isEdit) {
+            payload.student_id = existingStudent.student_id;
+            res = await callApi('updateStudent', payload);
+          } else {
+            payload.group_ids = fd.getAll('group_ids');
+            res = await callApi('createStudent', payload);
+          }
+          if (res.ok) {
+            closeModal();
+            showToast(isEdit ? 'تم تحديث بيانات الطالب' : 'تمت إضافة الطالب بنجاح', 'ok');
+            await refreshBootstrapAndDashboard();
+            if (state.screen === 'profile' && isEdit) {
+              await openStudentProfile(existingStudent.student_id);
+            }
+          } else {
+            showToast(res.message || 'تعذر الحفظ', 'danger');
+          }
+        });
+      });
+    }
+
+    function openManageGroupsModal() {
+      const renderContent = () => `
+        <div class="list-stack" style="margin-bottom: 14px;">
+          ${state.groups.map(g => `
+            <div class="list-item">
+              <div>
+                <strong>${escapeHtml(g.name)}</strong>
+                <div style="font-size:12px;color:var(--text-secondary);">
+                  ${escapeHtml(g.grade || '')} ${escapeHtml(g.schedule || '')} |
+                  الباقة: <span class="num">${escapeHtml(g.default_fee)}</span> / <span class="num">${escapeHtml(g.default_sessions)}</span> حصص
+                </div>
+              </div>
+              <button type="button" class="btn btn-sm" data-toggle-group-status="${escapeHtml(g.group_id)}">
+                ${g.status === 'active' ? 'أرشفة' : 'تفعيل'}
+              </button>
+            </div>
+          `).join('') || '<div class="empty-state">لا توجد مجموعات</div>'}
+        </div>
+        <hr style="border:none;border-top:1px solid var(--border);margin:12px 0;">
+        <h4 style="margin:0 0 8px;">إضافة مجموعة جديدة</h4>
+        <form id="create-group-form" class="form-grid form-grid-2">
+          <div class="field">
+            <label>اسم المجموعة</label>
+            <input name="name" type="text" class="input" required>
+          </div>
+          <div class="field">
+            <label>الصف الدراسي</label>
+            <input name="grade" type="text" class="input">
+          </div>
+          <div class="field">
+            <label>المواعيد</label>
+            <input name="schedule" type="text" class="input">
+          </div>
+          <div class="field">
+            <label>سعر الباقة الافتراضي</label>
+            <input name="default_fee" type="number" min="0" step="0.01" class="input num" value="400" required>
+          </div>
+          <div class="field">
+            <label>عدد حصص الباقة</label>
+            <input name="default_sessions" type="number" min="1" step="1" class="input num" value="8" required>
+          </div>
+          <div class="row-actions" style="grid-column: 1 / -1;">
+            <button type="submit" class="btn btn-primary">إنشاء المجموعة</button>
+          </div>
+        </form>
+      `;
+
+      openModal('إدارة المجموعات', renderContent(), (body, signal) => {
+        const listenerOpts = signal ? { signal } : undefined;
+        body.addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-toggle-group-status]');
+          if (!btn || btn.disabled) return;
+          const gid = btn.getAttribute('data-toggle-group-status');
+          const grp = state.groups.find(x => x.group_id === gid);
+          if (!grp) return;
+          btn.disabled = true;
+          try {
+            const nextStatus = grp.status === 'active' ? 'archived' : 'active';
+            const res = await callApi('updateGroup', { group_id: gid, status: nextStatus });
+            if (res.ok) {
+              showToast('تم تحديث حالة المجموعة', 'ok');
+              await refreshBootstrapAndDashboard();
+              openManageGroupsModal();
+            } else {
+              showToast(res.message || 'تعذر التحديث', 'danger');
+            }
+          } finally {
+            btn.disabled = false;
+          }
+        }, listenerOpts);
+
+        body.querySelector('#create-group-form').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const res = await callApi('createGroup', {
+            name: fd.get('name'),
+            grade: fd.get('grade'),
+            schedule: fd.get('schedule'),
+            default_fee: Number(fd.get('default_fee')),
+            default_sessions: Number(fd.get('default_sessions'))
+          });
+          if (res.ok) {
+            closeModal();
+            showToast('تم إنشاء المجموعة بنجاح', 'ok');
+            await refreshBootstrapAndDashboard();
+          } else {
+            showToast(res.message || 'تعذر الإنشاء', 'danger');
+          }
+        }, listenerOpts);
+      });
+    }
+
+    function openStudentMembershipModal(student) {
+      const currentGroupIds = new Set(
+        state.members.filter(m => m.student_id === student.student_id && m.status === 'active').map(m => m.group_id)
+      );
+      openModal(`مجموعات الطالب: ${student.name}`, `
+        <div class="list-stack">
+          ${state.groups.filter(g => g.status === 'active').map(g => {
+            const enrolled = currentGroupIds.has(g.group_id);
+            return `
+              <div class="list-item">
+                <strong>${escapeHtml(g.name)}</strong>
+                <button type="button" class="btn btn-sm ${enrolled ? 'btn-danger' : 'btn-primary'}"
+                  data-member-gid="${escapeHtml(g.group_id)}"
+                  data-member-op="${enrolled ? 'remove' : 'add'}">
+                  ${enrolled ? 'إزالة من المجموعة' : 'إضافة للمجموعة'}
+                </button>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `, (body, signal) => {
+        const listenerOpts = signal ? { signal } : undefined;
+        body.addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-member-gid]');
+          if (!btn || btn.disabled) return;
+          const gid = btn.getAttribute('data-member-gid');
+          const op = btn.getAttribute('data-member-op');
+          btn.disabled = true;
+          try {
+            const res = await callApi('manageMember', {
+              group_id: gid,
+              student_id: student.student_id,
+              member_action: op,
+              operation: op
+            });
+            if (res.ok) {
+              showToast(op === 'add' ? 'تمت إضافة الطالب للمجموعة' : 'تمت إزالة الطالب من المجموعة', 'ok');
+              await refreshBootstrapAndDashboard();
+              await openStudentProfile(student.student_id);
+              closeModal();
+            } else {
+              showToast(res.message || 'تعذر تعديل العضوية', 'danger');
+            }
+          } finally {
+            btn.disabled = false;
+          }
+        }, listenerOpts);
+      });
+    }
+
+    /* ==========================================================================
+       12. الشاشة 4: ملف الطالب (تفاصيل + QR SVG + 3 أزرار واتساب + الجداول الزمنية)
+       ========================================================================== */
+    function renderQrSvg(token, cellSize) {
+      if (!token) return '<div class="empty-state">لا يوجد رمز QR</div>';
+      if (typeof qrcode === 'function') {
+        try {
+          const qr = qrcode(0, 'M');
+          qr.addData(String(token));
+          qr.make();
+          return qr.createSvgTag(cellSize || 4, 2);
+        } catch (_) {}
+      }
+      return `<div class="empty-state num" style="font-size:12px;word-break:break-all;">QR: ${escapeHtml(token)}</div>`;
+    }
+
+    async function openStudentProfile(studentId) {
+      state.currentProfileId = studentId;
+      await navigateTo('profile');
+      const res = await callApi('getStudentProfile', { student_id: studentId });
+      if (!res.ok || !res.data) {
+        showToast(res.message || 'تعذر تحميل ملف الطالب', 'danger');
+        return;
+      }
+      state.currentProfileData = res.data;
+      renderStudentProfile();
+    }
+
+    function renderStudentProfile() {
+      const data = state.currentProfileData;
+      if (!data || !data.student) return;
+      const st = data.student;
+      const currency = state.settings.currency || 'ج.م';
+      const threshold = Number(state.settings.low_balance_threshold || 2);
+
+      document.getElementById('profile-student-name').textContent = st.name;
+      const stBadge = document.getElementById('profile-student-status');
+      stBadge.textContent = STATUS_LABELS[st.status] || st.status;
+      stBadge.className = 'badge ' + (st.status === 'active' ? 'badge-ok' : 'badge-neutral');
+
+      const groupsText = (data.groups || []).map(g => g.name).join('، ') || 'غير مسجل بمجموعات';
+      document.getElementById('profile-details-body').innerHTML = `
+        <div class="list-item"><span>رقم الطالب</span><strong class="num">${escapeHtml(st.student_no)}</strong></div>
+        <div class="list-item"><span>هاتف الطالب</span><strong class="num">${escapeHtml(st.phone)}</strong></div>
+        <div class="list-item"><span>هاتف ولي الأمر</span><strong class="num">${escapeHtml(st.guardian_phone)} (${escapeHtml(st.guardian_name || '-')})</strong></div>
+        <div class="list-item"><span>المجموعات</span><strong>${escapeHtml(groupsText)}</strong></div>
+        <div class="list-item"><span>رصيد الحصص</span><span class="badge ${Number(st.session_balance) <= threshold ? 'badge-warn' : 'badge-ok'} num">${escapeHtml(st.session_balance)} حصص</span></div>
+        <div class="list-item"><span>الرصيد المالي (المديونية)</span><span class="badge ${Number(st.financial_balance) > 0 ? 'badge-danger' : 'badge-ok'} num">${escapeHtml(st.financial_balance)} ${escapeHtml(currency)}</span></div>
+      `;
+
+      // توليد رمز QR بصيغة SVG يحتوي فقط على qr_token دون أي بيانات شخصية
+      document.getElementById('profile-qr-svg').innerHTML = renderQrSvg(st.qr_token, 4);
+      document.getElementById('profile-qr-token-label').textContent = st.qr_token || '';
+
+      // روابط واتساب الثلاثة لولي الأمر
+      document.getElementById('wa-low-balance').href = buildWhatsAppLink(
+        st.guardian_phone,
+        `السلام عليكم، ولي أمر الطالب/ة ${st.name}. رصيد الحصص المتبقي حالياً هو (${st.session_balance}) حصة. يرجى تجديد الباقة.`
+      );
+      document.getElementById('wa-debt').href = buildWhatsAppLink(
+        st.guardian_phone,
+        `السلام عليكم، ولي أمر الطالب/ة ${st.name}. يوجد مبلغ مستحق بقيمة ${st.financial_balance} ${currency}. يرجى السداد.`
+      );
+      document.getElementById('wa-absence').href = buildWhatsAppLink(
+        st.guardian_phone,
+        `السلام عليكم، ولي أمر الطالب/ة ${st.name}. نحيطكم علماً بتغيبه/ا عن الحصة اليوم.`
+      );
+
+      renderProfileTimeline();
+    }
+
+    function renderProfileTimeline() {
+      const data = state.currentProfileData;
+      const body = document.getElementById('profile-timeline-body');
+      if (!data) return;
+
+      document.querySelectorAll('#profile-timeline-tabs .tab-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-prof-tab') === state.currentProfileTab);
+      });
+
+      if (state.currentProfileTab === 'attendance') {
+        const rows = data.attendance_history || [];
+        body.innerHTML = rows.length ? `
+          <table>
+            <thead><tr><th>التاريخ</th><th>المجموعة</th><th>الحالة</th><th>الخصم</th><th>نشط</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="num">${escapeHtml(r.session_date || (r.created_at || '').slice(0, 10))}</td>
+                  <td>${escapeHtml(r.group_name || '-')}</td>
+                  <td>${escapeHtml(STATUS_LABELS[r.status] || r.status)}</td>
+                  <td class="num">${escapeHtml(r.deducted)}</td>
+                  <td>${r.is_active ? 'نعم' : 'معدّل'}</td>
+                  <td>${escapeHtml(r.note || '')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="empty-state">لا يوجد سجل حضور بعد</div>';
+      } else if (state.currentProfileTab === 'ledger') {
+        const rows = data.ledger_history || [];
+        body.innerHTML = rows.length ? `
+          <table>
+            <thead><tr><th>التاريخ</th><th>الحركة</th><th>السبب</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="num">${escapeHtml((r.created_at || '').slice(0, 10))}</td>
+                  <td class="num"><strong>${escapeHtml(Number(r.delta) > 0 ? '+' + r.delta : r.delta)}</strong></td>
+                  <td>${escapeHtml(r.reason)}</td>
+                  <td>${escapeHtml(r.note || '')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="empty-state">لا توجد حركات دفتر حصص بعد</div>';
+      } else {
+        const rows = data.payment_history || [];
+        body.innerHTML = rows.length ? `
+          <table>
+            <thead><tr><th>التاريخ</th><th>النوع</th><th>المستحق</th><th>المدفوع</th><th>الحصص</th><th>ملاحظة</th></tr></thead>
+            <tbody>
+              ${rows.map(r => `
+                <tr>
+                  <td class="num">${escapeHtml((r.created_at || '').slice(0, 10))}</td>
+                  <td>${escapeHtml(r.type)}</td>
+                  <td class="num">${escapeHtml(r.expected_amount)}</td>
+                  <td class="num">${escapeHtml(r.amount)}</td>
+                  <td class="num">${escapeHtml(r.sessions_added)}</td>
+                  <td>${escapeHtml(r.note || '')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        ` : '<div class="empty-state">لا توجد مدفوعات مسجلة</div>';
+      }
+    }
+
+    /* ==========================================================================
+       13. الشاشة 5: المدفوعات وعكس الدفعات
+       ========================================================================== */
+    function renderPaymentsFormOptions() {
+      const sel = document.getElementById('pay-student-select');
+      const prev = sel.value;
+      sel.innerHTML = '<option value="">-- اختر طالباً --</option>' + state.students.map(s =>
+        `<option value="${escapeHtml(s.student_id)}">${escapeHtml(s.name)} (${escapeHtml(s.student_no)}) — دين: ${escapeHtml(s.financial_balance)}</option>`
+      ).join('');
+      if (prev) sel.value = prev;
+      updatePaymentFormFieldsState();
+    }
+
+    function updatePaymentFormFieldsState() {
+      const type = document.getElementById('pay-type').value;
+      const expEl = document.getElementById('pay-expected');
+      const sesEl = document.getElementById('pay-sessions');
+      const studentId = document.getElementById('pay-student-select').value;
+      const st = state.students.find(x => x.student_id === studentId);
+      const summary = document.getElementById('pay-student-summary');
+      const currency = state.settings.currency || 'ج.م';
+
+      if (st) {
+        summary.textContent = `الرصيد: ${st.session_balance} حصص | المديونية: ${st.financial_balance} ${currency}`;
+      } else {
+        summary.textContent = '';
+      }
+
+      if (type === 'debt_settlement') {
+        // عند سداد المديونية يُقفل expected_amount = 0 و sessions_added = 0
+        expEl.value = '0';
+        sesEl.value = '0';
+        expEl.readOnly = true;
+        sesEl.readOnly = true;
+      } else {
+        expEl.readOnly = false;
+        sesEl.readOnly = false;
+        if (st && Number(expEl.value) === 0 && Number(sesEl.value) === 0) {
+          const sGroups = getStudentGroups(st.student_id);
+          if (sGroups.length > 0) {
+            expEl.value = String(sGroups[0].default_fee || 0);
+            sesEl.value = String(sGroups[0].default_sessions || 0);
+          }
+        }
+      }
+    }
+
+    async function renderPaymentsScreen() {
+      renderPaymentsFormOptions();
+      const res = await callApi('reports', {});
+      if (res.ok && res.data && Array.isArray(res.data.payment_rows)) {
+        state.paymentsList = res.data.payment_rows.slice().reverse();
+      }
+      const listEl = document.getElementById('payments-list');
+      const reversedIds = new Set(
+        state.paymentsList.filter(p => p.type === 'reversal' && p.ref_payment_id).map(p => p.ref_payment_id)
+      );
+
+      if (state.paymentsList.length === 0) {
+        listEl.innerHTML = '<div class="empty-state">لا توجد مدفوعات مسجلة</div>';
+        return;
+      }
+
+      listEl.innerHTML = `
+        <table>
+          <thead><tr><th>المعرف</th><th>الطالب</th><th>النوع</th><th>المستحق</th><th>المدفوع</th><th>الحصص</th><th>ملاحظة</th><th>إجراء</th></tr></thead>
+          <tbody>
+            ${state.paymentsList.map(p => {
+              const st = state.students.find(s => s.student_id === p.student_id);
+              const canReverse = p.type !== 'reversal' && !reversedIds.has(p.payment_id);
+              return `
+                <tr>
+                  <td class="num">${escapeHtml(p.payment_id)}</td>
+                  <td>${escapeHtml(st ? st.name : p.student_id)}</td>
+                  <td>${escapeHtml(p.type)}</td>
+                  <td class="num">${escapeHtml(p.expected_amount)}</td>
+                  <td class="num">${escapeHtml(p.amount)}</td>
+                  <td class="num">${escapeHtml(p.sessions_added)}</td>
+                  <td>${escapeHtml(p.note || '')}</td>
+                  <td>
+                    ${canReverse
+                      ? `<button type="button" class="btn btn-sm btn-danger" data-reverse-pay="${escapeHtml(p.payment_id)}">عكس الدفعة</button>`
+                      : `<span class="badge badge-neutral">${p.type === 'reversal' ? 'قيد عكسي' : 'تم العكس'}</span>`
+                    }
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    /* ==========================================================================
+       14. الشاشة 6: التقارير، تصدير CSV بترميز UTF-8 BOM، والنسخ الاحتياطي JSON
+       ========================================================================== */
+    async function loadReports() {
+      const repGroupSel = document.getElementById('rep-group-select');
+      const prevG = repGroupSel.value;
+      repGroupSel.innerHTML = '<option value="">كل المجموعات</option>' +
+        state.groups.map(g => `<option value="${escapeHtml(g.group_id)}">${escapeHtml(g.name)}</option>`).join('');
+      if (prevG) repGroupSel.value = prevG;
+
+      const res = await callApi('reports', {
+        from_date: document.getElementById('rep-from-date').value || '',
+        to_date: document.getElementById('rep-to-date').value || '',
+        group_id: repGroupSel.value || ''
+      });
+      if (!res.ok || !res.data) {
+        showToast(res.message || 'تعذر تحميل التقارير', 'danger');
+        return;
+      }
+      state.reportsData = res.data;
+      renderReportsView();
+    }
+
+    function renderReportsView() {
+      const data = state.reportsData;
+      if (!data) return;
+      const sum = data.summary || {};
+      const currency = state.settings.currency || 'ج.م';
+
+      document.getElementById('reports-kpi-grid').innerHTML = `
+        <div class="kpi-card ok"><div class="kpi-label">إجمالي الحضور (حاضر/متأخر)</div><div class="kpi-value num">${escapeHtml((sum.present_count || 0) + (sum.late_count || 0))}</div></div>
+        <div class="kpi-card warn"><div class="kpi-label">إجمالي الغياب</div><div class="kpi-value num">${escapeHtml((sum.absent_count || 0) + (sum.excused_count || 0))}</div></div>
+        <div class="kpi-card"><div class="kpi-label">المحصل المالي</div><div class="kpi-value num">${escapeHtml(sum.total_paid_amount || 0)} ${escapeHtml(currency)}</div></div>
+        <div class="kpi-card danger"><div class="kpi-label">المتبقي (مديونية)</div><div class="kpi-value num">${escapeHtml(sum.total_debt_remaining || 0)} ${escapeHtml(currency)}</div></div>
+      `;
+
+      document.querySelectorAll('#reports-subtabs .tab-btn').forEach(b => {
+        b.classList.toggle('active', b.getAttribute('data-rep-tab') === state.currentReportTab);
+      });
+
+      const body = document.getElementById('reports-table-body');
+      let rows = [];
+      let cols = [];
+
+      if (state.currentReportTab === 'attendance') {
+        rows = data.attendance_rows || [];
+        cols = ['attendance_id', 'session_id', 'student_id', 'status', 'deducted', 'source', 'is_active', 'note'];
+      } else if (state.currentReportTab === 'payments') {
+        rows = data.payment_rows || [];
+        cols = ['payment_id', 'student_id', 'type', 'expected_amount', 'amount', 'sessions_added', 'ref_payment_id', 'note'];
+      } else if (state.currentReportTab === 'ledger') {
+        rows = data.ledger_rows || [];
+        cols = ['ledger_id', 'student_id', 'delta', 'reason', 'session_id', 'payment_id', 'note'];
+      } else {
+        rows = (data.log_rows || []).slice().reverse();
+        cols = ['log_id', 'timestamp', 'action', 'entity_type', 'entity_id', 'reason'];
+      }
+
+      if (rows.length === 0) {
+        body.innerHTML = '<div class="empty-state">لا توجد بيانات في هذا التبويب</div>';
+        return;
+      }
+
+      body.innerHTML = `
+        <table>
+          <thead><tr>${cols.map(c => `<th>${escapeHtml(c)}</th>`).join('')}</tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr>${cols.map(c => `<td>${escapeHtml(r[c])}</td>`).join('')}</tr>`).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    function downloadFile(filename, content, mimeType) {
+      const blob = new Blob([content], { type: mimeType });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportCsvWithBom(filename, headers, rows) {
+      const escapeCell = (v) => {
+        const s = String(v == null ? '' : v);
+        if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+        return s;
+      };
+      const lines = [headers.map(escapeCell).join(',')];
+      for (const r of rows) {
+        lines.push(headers.map(h => escapeCell(r[h])).join(','));
+      }
+      // إضافة UTF-8 BOM لضمان فتح العربية بشكل سليم في Excel
+      downloadFile(filename, '\uFEFF' + lines.join('\r\n'), 'text/csv;charset=utf-8;');
+    }
+
+    /* ==========================================================================
+       15. الشاشة 7: الإعدادات
+       ========================================================================== */
+    function renderSettingsScreen() {
+      document.getElementById('setting-api-url').value = state.apiUrl;
+      document.getElementById('setting-anon-key').value = state.anonKey;
+      document.getElementById('setting-api-key').value = state.apiKey;
+      document.getElementById('settings-theme-toggle').checked = state.theme === 'dark';
+      document.getElementById('settings-sound-toggle').checked = state.soundEnabled;
+
+      const s = state.settings;
+      document.getElementById('set-deduct-present').checked = String(s.deduct_on_present) === '1';
+      document.getElementById('set-deduct-late').checked = String(s.deduct_on_late) === '1';
+      document.getElementById('set-deduct-absent').checked = String(s.deduct_on_absent) === '1';
+      document.getElementById('set-deduct-excused').checked = String(s.deduct_on_excused) === '1';
+      document.getElementById('set-allow-negative').checked = String(s.allow_negative_balance) === '1';
+      document.getElementById('set-low-threshold').value = s.low_balance_threshold || '2';
+      document.getElementById('set-currency').value = s.currency || 'ج.م';
+      document.getElementById('set-center-name').value = s.center_name || 'نظام متابعة الحضور';
+    }
+
+    /* ==========================================================================
+       16. العرض 8: بطاقات QR للطباعة (A4)
+       ========================================================================== */
+    function renderQrFilterOptions() {
+      const sel = document.getElementById('qr-filter-group');
+      const prev = sel.value || state.initialGroupParam || '';
+      sel.innerHTML = '<option value="">كل المجموعات</option>' +
+        state.groups.map(g => `<option value="${escapeHtml(g.group_id)}">${escapeHtml(g.name)}</option>`).join('');
+      if (prev && state.groups.some(g => g.group_id === prev)) {
+        sel.value = prev;
+      }
+    }
+
+    function renderQrCardsView() {
+      const gid = document.getElementById('qr-filter-group').value;
+      const query = normalizeArabic(document.getElementById('qr-filter-student').value);
+      const grid = document.getElementById('qr-cards-grid');
+      const centerName = state.settings.center_name || 'نظام متابعة الحضور';
+
+      let memberSet = null;
+      if (gid) {
+        memberSet = new Set(state.members.filter(m => m.group_id === gid && m.status === 'active').map(m => m.student_id));
+      }
+
+      const students = state.students.filter(st => {
+        if (state.qrFilterStudentId && st.student_id !== state.qrFilterStudentId) return false;
+        if (memberSet && !memberSet.has(st.student_id)) return false;
+        if (query) {
+          const hay = normalizeArabic(st.name + ' ' + st.student_no);
+          if (!hay.includes(query)) return false;
+        }
+        return true;
+      });
+
+      if (students.length === 0) {
+        grid.innerHTML = '<div class="empty-state">لا توجد بطاقات مطابقة</div>';
+        return;
+      }
+
+      grid.innerHTML = students.map(st => {
+        const sGroups = getStudentGroups(st.student_id).map(g => g.name).join('، ') || 'بدون مجموعة';
+        const checked = state.qrAllSelected || state.qrSelectedIds.has(st.student_id);
+        return `
+          <div class="qr-card ${checked ? '' : 'no-print'}" style="${checked ? '' : 'opacity:0.45;'}">
+            <label class="no-print" style="align-self:flex-start;font-size:12px;">
+              <input type="checkbox" data-qr-check="${escapeHtml(st.student_id)}" ${checked ? 'checked' : ''}> تضمين في الطباعة
+            </label>
+            <div class="qr-card-center">${escapeHtml(centerName)}</div>
+            <div class="qr-svg-wrap" data-qr-token="${escapeHtml(st.qr_token)}">${renderQrSvg(st.qr_token, 4)}</div>
+            <div class="qr-card-name">${escapeHtml(st.name)}</div>
+            <div class="qr-card-meta">رقم الطالب: <span class="num">${escapeHtml(st.student_no)}</span></div>
+            <div class="qr-card-meta">${escapeHtml(sGroups)}</div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    /* ==========================================================================
+       17. قراءة معاملات الرابط (?url=...&anon=...&key=...) وحذف الأسرار من العنوان
+       ========================================================================== */
+    function applyUrlParams(params) {
+      if (!params) return;
+      let changedCreds = false;
+      if (params.key) {
+        state.apiKey = String(params.key).trim();
+        try { localStorage.setItem(LS_KEYS.apiKey, state.apiKey); } catch (_) {}
+        changedCreds = true;
+      }
+      if (params.url || params.api) {
+        state.apiUrl = String(params.url || params.api).trim();
+        try { localStorage.setItem(LS_KEYS.apiUrl, state.apiUrl); } catch (_) {}
+        changedCreds = true;
+      }
+      if (params.anon) {
+        state.anonKey = String(params.anon).trim();
+        try { localStorage.setItem(LS_KEYS.anonKey, state.anonKey); } catch (_) {}
+        changedCreds = true;
+      }
+      if (params.group) {
+        state.initialGroupParam = String(params.group).trim();
+        state.selectedGroupId = state.initialGroupParam;
+      }
+      if (params.view) {
+        state.initialViewParam = String(params.view).trim();
+      }
+      return changedCreds;
+    }
+
+    function readInitialParamsAndBoot() {
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        const urlObj = {
+          key: sp.get('key') || '',
+          url: sp.get('url') || sp.get('api') || '',
+          anon: sp.get('anon') || '',
+          view: sp.get('view') || '',
+          group: sp.get('group') || ''
+        };
+        applyUrlParams(urlObj);
+
+        if ((urlObj.key || urlObj.url || urlObj.anon) && window.location.protocol !== 'file:') {
+          try {
+            sp.delete('key');
+            sp.delete('url');
+            sp.delete('api');
+            sp.delete('anon');
+            const clean = window.location.pathname + (sp.toString() ? '?' + sp.toString() : '');
+            window.history.replaceState({}, '', clean);
+          } catch (_) {}
+        }
+      } catch (_) {}
+
+      finishBootSequence();
+    }
+
+    async function finishBootSequence() {
+      // استرجاع البيانات المخزنة مؤقتاً للعمل الفوري أو دون اتصال
+      const cached = loadJsonStorage(LS_KEYS.bootstrapCache, null);
+      if (cached) applyBootstrapData(cached);
+
+      updateNetworkAndQueueUI();
+      await refreshBootstrapAndDashboard();
+
+      if (state.initialViewParam === 'qr-cards') {
+        await navigateTo('qr-cards');
+      } else if (!hasValidCreds()) {
+        await navigateTo('settings');
+      } else {
+        await navigateTo('home');
+      }
+
+      if (state.offlineQueue.length > 0 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+        syncOfflineQueueNow(false);
+      }
+    }
+
+    /* ==========================================================================
+       18. ربط كافة الأحداث التفاعلية عند جاهزية الصفحة
+       ========================================================================== */
+    function bindEvents() {
+      // التنقل الرئيسي
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.qrFilterStudentId = '';
+          navigateTo(btn.getAttribute('data-screen'));
+        });
+      });
+
+      document.getElementById('btn-go-settings').addEventListener('click', () => navigateTo('settings'));
+      document.getElementById('btn-quick-attendance').addEventListener('click', () => navigateTo('attendance'));
+      document.getElementById('btn-refresh-home').addEventListener('click', () => refreshBootstrapAndDashboard());
+      document.getElementById('home-sync-btn').addEventListener('click', () => syncOfflineQueueNow(true));
+      document.getElementById('offline-queue-btn').addEventListener('click', () => syncOfflineQueueNow(true));
+
+      // تبديل الوضع الليلي والنهاري
+      document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      });
+      document.getElementById('settings-theme-toggle').addEventListener('change', (e) => {
+        applyTheme(e.target.checked ? 'dark' : 'light');
+      });
+      document.getElementById('settings-sound-toggle').addEventListener('change', (e) => {
+        state.soundEnabled = e.target.checked;
+        try { localStorage.setItem(LS_KEYS.sound, state.soundEnabled ? '1' : '0'); } catch (_) {}
+      });
+
+      // إغلاق النافذة المنبثقة وطبقة المسح
+      document.getElementById('modal-close-btn').addEventListener('click', closeModal);
+      document.getElementById('scan-overlay-close').addEventListener('click', hideScanOverlay);
+
+      // أحداث الشاشة الرئيسية (قفز للحصة، فتح ملف الطالب، سداد سريع)
+      document.getElementById('screen-home').addEventListener('click', (e) => {
+        const jumpBtn = e.target.closest('[data-jump-session]');
+        if (jumpBtn) {
+          state.selectedGroupId = jumpBtn.getAttribute('data-jump-group');
+          state.selectedSessionId = jumpBtn.getAttribute('data-jump-session');
+          navigateTo('attendance');
+          return;
+        }
+        const profBtn = e.target.closest('[data-open-profile]');
+        if (profBtn) {
+          openStudentProfile(profBtn.getAttribute('data-open-profile'));
+          return;
+        }
+        const settleBtn = e.target.closest('[data-settle-student]');
+        if (settleBtn) {
+          const sid = settleBtn.getAttribute('data-settle-student');
+          navigateTo('payments').then(() => {
+            document.getElementById('pay-student-select').value = sid;
+            document.getElementById('pay-type').value = 'debt_settlement';
+            updatePaymentFormFieldsState();
+          });
+        }
+      });
+
+      // أحداث شاشة تسجيل الحضور
+      document.getElementById('att-group-select').addEventListener('change', (e) => {
+        state.selectedGroupId = e.target.value;
+        state.selectedSessionId = '';
+        renderAttendanceSessionOptions();
+        refreshGroupSessionsFromServer(state.selectedGroupId);
+      });
+      document.getElementById('att-session-select').addEventListener('change', (e) => {
+        state.selectedSessionId = e.target.value;
+        try { localStorage.setItem(LS_KEYS.lastSessionId, state.selectedSessionId); } catch (_) {}
+        loadSessionDetails(state.selectedSessionId);
+      });
+
+      document.getElementById('scan-mode-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-scan-mode]');
+        if (!btn) return;
+        state.scanMode = btn.getAttribute('data-scan-mode');
+        document.querySelectorAll('#scan-mode-tabs .tab-btn').forEach(b => {
+          b.classList.toggle('active', b.getAttribute('data-scan-mode') === state.scanMode);
+        });
+        document.getElementById('scan-panel-camera').classList.toggle('hidden', state.scanMode !== 'camera');
+        document.getElementById('scan-panel-usb').classList.toggle('hidden', state.scanMode !== 'usb');
+        document.getElementById('scan-panel-manual').classList.toggle('hidden', state.scanMode !== 'manual');
+        if (state.scanMode === 'usb') {
+          document.getElementById('usb-scanner-input').focus();
+        }
+      });
+
+      document.getElementById('btn-toggle-camera').addEventListener('click', toggleCameraScanner);
+      document.getElementById('qr-file-input').addEventListener('change', handleQrFileUpload);
+
+      // إدخال سكانر USB (إرسال بـ Enter + تفريغ + إعادة تركيز فورية)
+      document.getElementById('usb-scanner-input').addEventListener('keydown', async (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        const input = e.target;
+        const val = input.value.trim();
+        input.value = '';
+        input.focus();
+        if (!val) return;
+        const now = Date.now();
+        if (val === state.lastUsbCode && (now - state.lastUsbTime) < 800) return;
+        state.lastUsbCode = val;
+        state.lastUsbTime = now;
+
+        const byNo = state.students.find(s => s.student_no === val);
+        const identifier = byNo ? { student_no: val } : { token: val };
+        await submitAttendanceRecord(identifier, 'usb');
+        input.focus();
+      });
+
+      // إدخال يدوي
+      document.getElementById('manual-student-input').addEventListener('input', (e) => {
+        if (e.target.value.trim()) {
+          document.getElementById('manual-student-select').value = '';
+        }
+      });
+      document.getElementById('manual-student-select').addEventListener('change', (e) => {
+        if (e.target.value) {
+          document.getElementById('manual-student-input').value = '';
+        }
+      });
+      document.getElementById('btn-manual-record').addEventListener('click', async () => {
+        const inputEl = document.getElementById('manual-student-input');
+        const selectEl = document.getElementById('manual-student-select');
+        const raw = inputEl.value.trim();
+        const sid = selectEl.value;
+        if (sid && !raw) {
+          await submitAttendanceRecord({ student_id: sid }, 'manual');
+          selectEl.value = '';
+          return;
+        }
+        if (!raw) {
+          showToast('أدخل رقم الطالب أو اختره من القائمة', 'warn');
+          return;
+        }
+        const byNo = state.students.find(s => s.student_no === raw);
+        const byTok = state.students.find(s => s.qr_token === raw);
+        if (byNo) await submitAttendanceRecord({ student_no: raw }, 'manual');
+        else if (byTok) await submitAttendanceRecord({ token: raw }, 'manual');
+        else await submitAttendanceRecord({ student_no: raw }, 'manual');
+        inputEl.value = '';
+        selectEl.value = '';
+      });
+
+      // إنشاء حصة جديدة
+      document.getElementById('btn-new-session').addEventListener('click', () => {
+        const activeGroups = state.groups.filter(g => g.status === 'active');
+        openModal('إنشاء حصة جديدة', `
+          <form id="new-session-form" class="form-grid">
+            <div class="field">
+              <label>المجموعة</label>
+              <select name="group_id" class="select" required>
+                ${activeGroups.map(g => `<option value="${escapeHtml(g.group_id)}" ${g.group_id === state.selectedGroupId ? 'selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label>تاريخ الحصة</label>
+              <input name="session_date" type="date" class="input num" value="${todayDateStr()}" required>
+            </div>
+            <div class="field">
+              <label>عنوان الحصة (اختياري)</label>
+              <input name="title" type="text" class="input" placeholder="مثال: مراجعة الفصل الأول">
+            </div>
+            <button type="submit" class="btn btn-primary">إنشاء وفتح الحصة</button>
+          </form>
+        `, (body) => {
+          body.querySelector('#new-session-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const fd = new FormData(e.target);
+            const res = await callApi('createSession', {
+              group_id: fd.get('group_id'),
+              session_date: fd.get('session_date'),
+              title: fd.get('title')
+            });
+            if (res.ok && res.data && res.data.session) {
+              closeModal();
+              state.selectedGroupId = res.data.session.group_id;
+              state.selectedSessionId = res.data.session.session_id;
+              showToast('تم إنشاء الحصة وفتحها', 'ok');
+              await refreshBootstrapAndDashboard();
+              await loadSessionDetails(state.selectedSessionId);
+            } else {
+              showToast(res.message || 'تعذر إنشاء الحصة', 'danger');
+            }
+          });
+        });
+      });
+
+      // تغييب الباقين
+      document.getElementById('btn-bulk-absent').addEventListener('click', () => {
+        openModal('تسجيل غياب باقي المجموعة', `
+          <form id="bulk-absent-form" class="form-grid">
+            <p>سيتم تسجيل حالة "غائب" لجميع الطلاب النشطين في هذه المجموعة الذين لم يُسجل حضورهم في هذه الحصة.</p>
+            <label class="switch-row">
+              <span>إغلاق الحصة بعد التسجيل</span>
+              <input name="close_session" type="checkbox" checked>
+            </label>
+            <button type="submit" class="btn btn-warn">تأكيد تغييب المتبقين</button>
+          </form>
+        `, (body) => {
+          body.querySelector('#bulk-absent-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const closeFlag = !!body.querySelector('input[name="close_session"]').checked;
+            const res = await callApi('bulkMarkAbsent', {
+              session_id: state.selectedSessionId,
+              close_session: closeFlag
+            });
+            if (res.ok && res.data) {
+              closeModal();
+              showToast(`تم تسجيل غياب ${res.data.marked_count} طالب`, 'ok');
+              await refreshBootstrapAndDashboard();
+              await loadSessionDetails(state.selectedSessionId);
+            } else {
+              showToast(res.message || 'تعذر التنفيذ', 'danger');
+            }
+          });
+        });
+      });
+
+      // إغلاق الحصة
+      document.getElementById('btn-close-session').addEventListener('click', () => {
+        openModal('تأكيد إغلاق الحصة', `
+          <div class="form-grid">
+            <p>هل تريد إغلاق هذه الحصة؟ لن يقبل النظام تسجيلاً جديداً بعد الإغلاق.</p>
+            <button id="confirm-close-ses-btn" type="button" class="btn btn-primary">تأكيد إغلاق الحصة</button>
+          </div>
+        `, (body) => {
+          body.querySelector('#confirm-close-ses-btn').addEventListener('click', async () => {
+            const res = await callApi('closeSession', { session_id: state.selectedSessionId });
+            if (res.ok) {
+              closeModal();
+              showToast('تم إغلاق الحصة', 'ok');
+              await refreshBootstrapAndDashboard();
+              await loadSessionDetails(state.selectedSessionId);
+            } else {
+              showToast(res.message || 'تعذر الإغلاق', 'danger');
+            }
+          });
+        });
+      });
+
+      // إلغاء الحصة (يتطلب سبباً إلزامياً)
+      document.getElementById('btn-cancel-session').addEventListener('click', () => {
+        openModal('إلغاء الحصة واسترداد الخصومات', `
+          <form id="cancel-session-form" class="form-grid">
+            <p>سيتم إلغاء الحصة وإعادة جميع الحصص المخصومة لطلاب هذه الحصة عبر قيود عكسية.</p>
+            <div class="field">
+              <label>سبب الإلغاء (إلزامي)</label>
+              <input name="reason" type="text" class="input" required placeholder="مثال: اعتذار المدرس / ظروف طارئة">
+            </div>
+            <button type="submit" class="btn btn-danger">تأكيد إلغاء الحصة</button>
+          </form>
+        `, (body) => {
+          body.querySelector('#cancel-session-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const reason = new FormData(e.target).get('reason').trim();
+            if (!reason) return;
+            const res = await callApi('cancelSession', { session_id: state.selectedSessionId, reason: reason });
+            if (res.ok && res.data) {
+              closeModal();
+              showToast(`تم إلغاء الحصة واسترداد ${res.data.total_restored_sessions} حصة`, 'ok');
+              await refreshBootstrapAndDashboard();
+              await loadSessionDetails(state.selectedSessionId);
+            } else {
+              showToast(res.message || 'تعذر إلغاء الحصة', 'danger');
+            }
+          });
+        });
+      });
+
+      // كشف الحصة: تعديل حضور (يتطلب سبباً) أو تسجيل سريع
+      document.getElementById('att-roster-list').addEventListener('click', async (e) => {
+        const quickBtn = e.target.closest('[data-quick-mark]');
+        if (quickBtn) {
+          await submitAttendanceRecord({ student_id: quickBtn.getAttribute('data-quick-mark') }, 'manual');
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-att]');
+        if (editBtn) {
+          const attId = editBtn.getAttribute('data-edit-att');
+          const curStatus = editBtn.getAttribute('data-edit-cur');
+          const defaultNext = ['present', 'late', 'absent', 'excused'].find(s => s !== curStatus) || 'present';
+          openModal('تعديل حالة الحضور', `
+            <form id="edit-att-form" class="form-grid">
+              <div class="field">
+                <label>الحالة الجديدة</label>
+                <select name="new_status" class="select">
+                  <option value="present" ${curStatus === 'present' ? 'disabled' : ''} ${defaultNext === 'present' ? 'selected' : ''}>حاضر</option>
+                  <option value="late" ${curStatus === 'late' ? 'disabled' : ''} ${defaultNext === 'late' ? 'selected' : ''}>متأخر</option>
+                  <option value="absent" ${curStatus === 'absent' ? 'disabled' : ''} ${defaultNext === 'absent' ? 'selected' : ''}>غائب</option>
+                  <option value="excused" ${curStatus === 'excused' ? 'disabled' : ''} ${defaultNext === 'excused' ? 'selected' : ''}>بعذر</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>سبب التعديل (إلزامي)</label>
+                <input name="reason" type="text" class="input" required placeholder="مثال: تصحيح خطأ مسح أو عذر مقبول">
+              </div>
+              <button type="submit" class="btn btn-primary">حفظ التعديل</button>
+            </form>
+          `, (body) => {
+            body.querySelector('#edit-att-form').addEventListener('submit', async (ev) => {
+              ev.preventDefault();
+              const fd = new FormData(ev.target);
+              const res = await callApi('editAttendance', {
+                attendance_id: attId,
+                new_status: fd.get('new_status'),
+                reason: fd.get('reason').trim()
+              });
+              if (res.ok) {
+                closeModal();
+                showToast('تم تعديل الحضور وتحديث الدفتر', 'ok');
+                await refreshBootstrapAndDashboard();
+                await loadSessionDetails(state.selectedSessionId);
+              } else {
+                showToast(res.message || 'تعذر التعديل', 'danger');
+              }
+            });
+          });
+        }
+      });
+
+      // أحداث شاشة الطلاب والبحث (بحث محلي فوري + مزامنة بحث الخادم)
+      let searchDebounce = null;
+      let studentsSearchSeq = 0;
+      const triggerStudentsSearch = () => {
+        renderStudentsScreen();
+        clearTimeout(searchDebounce);
+        const reqSeq = ++studentsSearchSeq;
+        searchDebounce = setTimeout(async () => {
+          if (!hasValidCreds()) return;
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+          const q = document.getElementById('students-search-input').value.trim();
+          const gid = document.getElementById('students-filter-group').value;
+          const bal = document.getElementById('students-filter-balance').value;
+          const filterVal = (bal === 'low_balance' || bal === 'debt') ? bal : 'all';
+          // لا نمرر status='inactive' للخادم لأن خيار الواجهة يشمل غير النشط والموقوف معاً
+          const statusVal = bal === 'active' ? 'active' : '';
+          const res = await callApi('search', { query: q, group_id: gid, status: statusVal, filter: filterVal });
+          if (!res.ok || !res.data || !Array.isArray(res.data.students)) return;
+          if (reqSeq !== studentsSearchSeq) return;
+          const curQ = document.getElementById('students-search-input').value.trim();
+          const curGid = document.getElementById('students-filter-group').value;
+          const curBal = document.getElementById('students-filter-balance').value;
+          if (curQ !== q || curGid !== gid || curBal !== bal) return;
+
+          if (!q && !gid && bal === 'all') {
+            state.students = res.data.students;
+          }
+          const rows = bal === 'inactive'
+            ? res.data.students.filter(st => st.status !== 'active')
+            : (bal === 'active' ? res.data.students.filter(st => st.status === 'active') : res.data.students);
+          if (state.screen === 'students') {
+            renderStudentsRows(rows);
+          }
+        }, 250);
+      };
+      document.getElementById('students-search-input').addEventListener('input', triggerStudentsSearch);
+      document.getElementById('students-filter-group').addEventListener('change', triggerStudentsSearch);
+      document.getElementById('students-filter-balance').addEventListener('change', triggerStudentsSearch);
+      document.getElementById('btn-add-student').addEventListener('click', () => openStudentFormModal(null));
+      document.getElementById('btn-manage-groups').addEventListener('click', openManageGroupsModal);
+      document.getElementById('btn-open-qr-cards').addEventListener('click', () => {
+        state.qrFilterStudentId = '';
+        navigateTo('qr-cards');
+      });
+
+      document.getElementById('students-list').addEventListener('click', (e) => {
+        const profBtn = e.target.closest('[data-open-profile]');
+        if (profBtn) {
+          openStudentProfile(profBtn.getAttribute('data-open-profile'));
+          return;
+        }
+        const editBtn = e.target.closest('[data-edit-student]');
+        if (editBtn) {
+          const st = state.students.find(s => s.student_id === editBtn.getAttribute('data-edit-student'));
+          if (st) openStudentFormModal(st);
+        }
+      });
+
+      // أحداث شاشة ملف الطالب
+      document.getElementById('btn-profile-back').addEventListener('click', () => navigateTo('students'));
+      document.getElementById('btn-profile-edit').addEventListener('click', () => {
+        if (state.currentProfileData && state.currentProfileData.student) {
+          openStudentFormModal(state.currentProfileData.student);
+        }
+      });
+      document.getElementById('btn-profile-groups').addEventListener('click', () => {
+        if (state.currentProfileData && state.currentProfileData.student) {
+          openStudentMembershipModal(state.currentProfileData.student);
+        }
+      });
+      document.getElementById('btn-profile-print-qr').addEventListener('click', () => {
+        if (state.currentProfileData && state.currentProfileData.student) {
+          state.qrFilterStudentId = state.currentProfileData.student.student_id;
+          state.qrAllSelected = true;
+          state.qrSelectedIds.clear();
+          navigateTo('qr-cards');
+        }
+      });
+      document.getElementById('btn-profile-pay').addEventListener('click', () => {
+        const sid = state.currentProfileId;
+        navigateTo('payments').then(() => {
+          document.getElementById('pay-student-select').value = sid;
+          updatePaymentFormFieldsState();
+        });
+      });
+      document.getElementById('btn-regen-qr').addEventListener('click', () => {
+        const sid = state.currentProfileId;
+        openModal('تأكيد إعادة توليد رمز QR', `
+          <div class="form-grid">
+            <p>سيتم إلغاء بطاقة QR القديمة لهذا الطالب وإنشاء رمز جديد. هل تريد المتابعة؟</p>
+            <button id="confirm-regen-qr-btn" type="button" class="btn btn-warn">تأكيد إعادة التوليد</button>
+          </div>
+        `, (body) => {
+          body.querySelector('#confirm-regen-qr-btn').addEventListener('click', async () => {
+            const res = await callApi('regenerateQrToken', { student_id: sid });
+            if (res.ok) {
+              closeModal();
+              showToast('تم تحديث رمز QR بنجاح', 'ok');
+              await refreshBootstrapAndDashboard();
+              await openStudentProfile(sid);
+            } else {
+              showToast(res.message || 'تعذر إعادة التوليد', 'danger');
+            }
+          });
+        });
+      });
+      document.getElementById('profile-timeline-tabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-prof-tab]');
+        if (!btn) return;
+        state.currentProfileTab = btn.getAttribute('data-prof-tab');
+        renderProfileTimeline();
+      });
+
+      // أحداث شاشة المدفوعات
+      document.getElementById('pay-type').addEventListener('change', updatePaymentFormFieldsState);
+      document.getElementById('pay-student-select').addEventListener('change', updatePaymentFormFieldsState);
+      document.getElementById('btn-refresh-payments').addEventListener('click', renderPaymentsScreen);
+
+      document.getElementById('payment-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const type = document.getElementById('pay-type').value;
+        const studentId = document.getElementById('pay-student-select').value;
+        const expectedAmount = type === 'debt_settlement' ? 0 : Number(document.getElementById('pay-expected').value || 0);
+        const amount = Number(document.getElementById('pay-amount').value || 0);
+        const sessionsAdded = type === 'debt_settlement' ? 0 : Number(document.getElementById('pay-sessions').value || 0);
+        const note = document.getElementById('pay-note').value.trim();
+
+        const res = await callApi('addPayment', {
+          student_id: studentId,
+          type: type,
+          expected_amount: expectedAmount,
+          amount: amount,
+          sessions_added: sessionsAdded,
+          op_id: generateOpId(),
+          note: note
+        });
+        if (res.ok) {
+          showToast('تم تسجيل الدفعة بنجاح', 'ok');
+          document.getElementById('pay-note').value = '';
+          await refreshBootstrapAndDashboard();
+          await renderPaymentsScreen();
+        } else {
+          showToast(res.message || 'تعذر تسجيل الدفعة', 'danger');
+        }
+      });
+
+      document.getElementById('payments-list').addEventListener('click', (e) => {
+        const revBtn = e.target.closest('[data-reverse-pay]');
+        if (!revBtn) return;
+        const payId = revBtn.getAttribute('data-reverse-pay');
+        openModal('عكس الدفعة المالية', `
+          <form id="reverse-pay-form" class="form-grid">
+            <p>سيتم تسجيل قيد عكسي سالب في المدفوعات ودفتر الحصص دون حذف السجل الأصلي.</p>
+            <div class="field">
+              <label>سبب العكس (إلزامي)</label>
+              <input name="reason" type="text" class="input" required placeholder="مثال: إدخال مبلغ بالخطأ / استرداد">
+            </div>
+            <button type="submit" class="btn btn-danger">تأكيد عكس الدفعة</button>
+          </form>
+        `, (body) => {
+          body.querySelector('#reverse-pay-form').addEventListener('submit', async (ev) => {
+            ev.preventDefault();
+            const reason = new FormData(ev.target).get('reason').trim();
+            if (!reason) return;
+            const res = await callApi('reversePayment', { payment_id: payId, reason: reason });
+            if (res.ok) {
+              closeModal();
+              showToast('تم عكس الدفعة بنجاح', 'ok');
+              await refreshBootstrapAndDashboard();
+              await renderPaymentsScreen();
+            } else {
+              showToast(res.message || 'تعذر عكس الدفعة', 'danger');
+            }
+          });
+        });
+      });
+
+      // أحداث شاشة التقارير والنسخ الاحتياطي
+      document.getElementById('btn-run-reports').addEventListener('click', loadReports);
+      document.getElementById('reports-subtabs').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-rep-tab]');
+        if (!btn) return;
+        state.currentReportTab = btn.getAttribute('data-rep-tab');
+        renderReportsView();
+      });
+      document.getElementById('btn-export-att-csv').addEventListener('click', () => {
+        const rows = (state.reportsData && state.reportsData.attendance_rows) || [];
+        exportCsvWithBom(`attendance-${todayDateStr()}.csv`, ['attendance_id', 'session_id', 'student_id', 'status', 'deducted', 'source', 'is_active', 'created_at', 'note'], rows);
+      });
+      document.getElementById('btn-export-pay-csv').addEventListener('click', () => {
+        const rows = (state.reportsData && state.reportsData.payment_rows) || [];
+        exportCsvWithBom(`payments-${todayDateStr()}.csv`, ['payment_id', 'student_id', 'type', 'expected_amount', 'amount', 'sessions_added', 'ref_payment_id', 'created_at', 'note'], rows);
+      });
+      document.getElementById('btn-backup-export').addEventListener('click', async () => {
+        const res = await callApi('backupExport', {});
+        if (res.ok && res.data) {
+          downloadFile(`attendance-backup-${todayDateStr()}.json`, JSON.stringify(res.data, null, 2), 'application/json;charset=utf-8;');
+          showToast('تم تحميل النسخة الاحتياطية بنجاح', 'ok');
+        } else {
+          showToast(res.message || 'تعذر تصدير النسخة الاحتياطية', 'danger');
+        }
+      });
+
+      // أحداث شاشة الإعدادات
+      document.getElementById('btn-test-connection').addEventListener('click', async () => {
+        state.apiUrl = document.getElementById('setting-api-url').value.trim();
+        state.anonKey = document.getElementById('setting-anon-key').value.trim();
+        state.apiKey = document.getElementById('setting-api-key').value.trim();
+        try {
+          localStorage.setItem(LS_KEYS.apiUrl, state.apiUrl);
+          localStorage.setItem(LS_KEYS.anonKey, state.anonKey);
+          localStorage.setItem(LS_KEYS.apiKey, state.apiKey);
+        } catch (_) {}
+
+        const statusBadge = document.getElementById('connection-test-status');
+        statusBadge.classList.remove('hidden');
+        statusBadge.className = 'badge badge-neutral';
+        statusBadge.textContent = 'جارٍ الاختبار...';
+
+        const res = await callApi('ping', {});
+        if (res.ok && res.data) {
+          statusBadge.className = 'badge badge-ok';
+          statusBadge.textContent = 'متصل بالخادم بنجاح';
+          if (res.data.settings) applySettingsToUI(res.data.settings);
+          await refreshBootstrapAndDashboard();
+          renderSettingsScreen();
+        } else {
+          statusBadge.className = 'badge badge-danger';
+          statusBadge.textContent = res.message || 'فشل الاتصال';
+        }
+      });
+
+      document.getElementById('settings-rules-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const updates = {
+          deduct_on_present: document.getElementById('set-deduct-present').checked ? '1' : '0',
+          deduct_on_late: document.getElementById('set-deduct-late').checked ? '1' : '0',
+          deduct_on_absent: document.getElementById('set-deduct-absent').checked ? '1' : '0',
+          deduct_on_excused: document.getElementById('set-deduct-excused').checked ? '1' : '0',
+          allow_negative_balance: document.getElementById('set-allow-negative').checked ? '1' : '0',
+          low_balance_threshold: String(document.getElementById('set-low-threshold').value || '2'),
+          currency: document.getElementById('set-currency').value.trim() || 'ج.م',
+          center_name: document.getElementById('set-center-name').value.trim() || 'نظام متابعة الحضور'
+        };
+        const res = await callApi('updateSettings', { updates: updates });
+        if (res.ok && res.data && res.data.settings) {
+          applySettingsToUI(res.data.settings);
+          showToast('تم حفظ قواعد النظام بنجاح', 'ok');
+        } else {
+          showToast(res.message || 'تعذر حفظ الإعدادات', 'danger');
+        }
+      });
+
+      // أحداث بطاقات QR للطباعة
+      document.getElementById('btn-qr-back').addEventListener('click', () => {
+        state.qrFilterStudentId = '';
+        navigateTo(state.previousScreen || 'students');
+      });
+      document.getElementById('btn-print-qr-cards').addEventListener('click', () => window.print());
+      document.getElementById('qr-filter-group').addEventListener('change', () => {
+        state.qrFilterStudentId = '';
+        renderQrCardsView();
+      });
+      document.getElementById('qr-filter-student').addEventListener('input', () => {
+        state.qrFilterStudentId = '';
+        renderQrCardsView();
+      });
+      document.getElementById('btn-qr-select-all').addEventListener('click', () => {
+        state.qrAllSelected = true;
+        state.qrSelectedIds.clear();
+        renderQrCardsView();
+      });
+      document.getElementById('btn-qr-clear-all').addEventListener('click', () => {
+        state.qrAllSelected = false;
+        state.qrSelectedIds.clear();
+        renderQrCardsView();
+      });
+      document.getElementById('qr-cards-grid').addEventListener('change', (e) => {
+        const chk = e.target.closest('[data-qr-check]');
+        if (!chk) return;
+        const sid = chk.getAttribute('data-qr-check');
+        if (state.qrAllSelected) {
+          state.qrAllSelected = false;
+          state.qrSelectedIds.clear();
+          state.students.forEach(s => state.qrSelectedIds.add(s.student_id));
+        }
+        if (chk.checked) state.qrSelectedIds.add(sid);
+        else state.qrSelectedIds.delete(sid);
+        renderQrCardsView();
+      });
+
+      // مستمع عودة الاتصال ومؤقت المزامنة كل 30 ثانية
+      window.addEventListener('online', () => {
+        updateNetworkAndQueueUI();
+        syncOfflineQueueNow(false);
+      });
+      window.addEventListener('offline', updateNetworkAndQueueUI);
+      setInterval(() => {
+        if (state.offlineQueue.length > 0 && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+          syncOfflineQueueNow(false);
+        }
+      }, 30000);
+    }
+
+    // بدء تشغيل التطبيق
+    applyTheme(state.theme);
+    bindEvents();
+    readInitialParamsAndBoot();
+  })();
+  </script>
+</body>
+</html>
