@@ -1545,9 +1545,18 @@
     }
 
     function buildSupabaseRpcUrl(baseUrl) {
-      const cleaned = String(baseUrl || '').trim().replace(/\/+$/, '');
+      let cleaned = String(baseUrl || '').trim().replace(/\/+$/, '');
       if (!cleaned) return '';
+      // تصحيح تلقائي لو المستخدم لصق رابط لوحة التحكم بدل Project URL
+      const dashMatch = cleaned.match(/supabase\.com\/dashboard\/project\/([a-z0-9]+)/i);
+      if (dashMatch) {
+        cleaned = 'https://' + dashMatch[1] + '.supabase.co';
+      }
+      if (!/^https?:\/\//i.test(cleaned)) {
+        cleaned = 'https://' + cleaned;
+      }
       if (cleaned.endsWith('/rest/v1/rpc/tutor_api')) return cleaned;
+      cleaned = cleaned.replace(/\/rest\/v1$/i, '');
       return cleaned + '/rest/v1/rpc/tutor_api';
     }
 
@@ -1567,13 +1576,17 @@
       const timeoutId = controller ? setTimeout(() => controller.abort(), 20000) : null;
 
       try {
+        const reqHeaders = {
+          'Content-Type': 'application/json',
+          'apikey': state.anonKey
+        };
+        // إرسال Authorization فقط مع مفاتيح JWT القديمة، أما مفاتيح sb_publishable_ فتُرسل في apikey فقط
+        if (state.anonKey.startsWith('eyJ')) {
+          reqHeaders['Authorization'] = 'Bearer ' + state.anonKey;
+        }
         const res = await fetch(rpcUrl, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'apikey': state.anonKey,
-            'Authorization': 'Bearer ' + state.anonKey
-          },
+          headers: reqHeaders,
           body: JSON.stringify({ p_payload: payload }),
           signal: controller ? controller.signal : undefined
         });
@@ -1587,7 +1600,18 @@
           return { ok: false, code: 'UNAUTHORIZED', message: 'مفتاح Supabase العام (Anon Key) غير صحيح أو مرفوض' };
         }
         if (res.status === 404) {
-          return { ok: false, code: 'NOT_FOUND', message: 'دالة tutor_api غير موجودة — تأكد من تشغيل ملف supabase_setup.sql في SQL Editor' };
+          let detail = '';
+          try {
+            const j = JSON.parse(raw);
+            detail = j.message || j.hint || j.code || '';
+          } catch (_) {
+            detail = raw ? raw.slice(0, 120) : '';
+          }
+          return {
+            ok: false,
+            code: 'NOT_FOUND',
+            message: 'خطأ 404 على الرابط (' + rpcUrl + ')' + (detail ? ' — التفاصيل: ' + detail : '')
+          };
         }
         try {
           const parsed = JSON.parse(raw);
